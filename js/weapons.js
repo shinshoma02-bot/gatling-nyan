@@ -52,7 +52,8 @@ class Gatling {
   }
 
   // target: 最寄りの敵（なければ null）。origin: 猫の位置。bullets: 毛玉の配列
-  update(dt, target, origin, bullets) {
+  // trigger: 射撃ボタンを押しているか（長押しの間だけ撃つ。狙いは押していなくても合わせる）
+  update(dt, target, origin, bullets, trigger = true) {
     const c = CONFIG.gatling;
     this.hasTarget = !!target;
     if (target) {
@@ -70,7 +71,7 @@ class Gatling {
       return;
     }
 
-    this.firing = !!target;
+    this.firing = !!target && trigger;
     if (this.firing) {
       this.spin = Math.min(1, this.spin + dt / c.rampSec);
       if (this.spin >= 1 - 1e-9) this.atMaxTime += dt;

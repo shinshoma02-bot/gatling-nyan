@@ -126,8 +126,8 @@ function check(name, ok, detail = '') {
   await mob.waitForTimeout(300);
   await mob.evaluate(() => {
     const c = document.getElementById('game');
-    c.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 3, pointerType: 'touch', clientX: 200, clientY: 600, bubbles: true }));
-    c.dispatchEvent(new PointerEvent('pointermove', { pointerId: 3, pointerType: 'touch', clientX: 200, clientY: 540, bubbles: true }));
+    c.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 3, pointerType: 'touch', clientX: 100, clientY: 600, bubbles: true }));
+    c.dispatchEvent(new PointerEvent('pointermove', { pointerId: 3, pointerType: 'touch', clientX: 100, clientY: 540, bubbles: true }));
   });
   await mob.waitForTimeout(150);
   await mob.screenshot({ path: path.join(outDir, 'm1-mobile.png') });

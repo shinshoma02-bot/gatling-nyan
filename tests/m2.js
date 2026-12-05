@@ -21,7 +21,7 @@ function check(name, ok, detail = '') {
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   await page.goto(url);
   await page.waitForTimeout(200);
-  await page.evaluate(() => { game.frozen = true; game.start(); });
+  await page.evaluate(() => { game.frozen = true; game.start(); game.input.fire = () => true; }); // 射撃ボタンを押したままにする
 
   // ---- 連射の加速（ガトリング単体・1/60秒刻み） ----
   // 目標を正面の固定位置に置いて、撃ち続ける

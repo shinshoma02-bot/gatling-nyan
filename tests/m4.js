@@ -76,6 +76,7 @@ function check(name, ok, detail = '') {
     game.enemies.timer = 1e9;
     game.enemies.list = [];
     game.enemies.bossSpawned = true; // 通常の出現は止める（ボスだけ見る）
+    game.input.fire = () => true;    // 射撃ボタンを押したままにする
     const b = new Boss(game.player.x + 300, game.player.y);
     b.hp = 5;                        // ガトリングで倒せる
     game.enemies.list.push(b);

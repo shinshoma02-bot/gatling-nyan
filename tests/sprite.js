@@ -19,7 +19,7 @@ function check(name, ok, detail = '') {
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   await page.goto(url);
   await page.waitForTimeout(300);
-  await page.evaluate(() => { game.frozen = true; game.start(); game.enemies.timer = 1e9; });
+  await page.evaluate(() => { game.frozen = true; game.start(); game.enemies.timer = 1e9; game.input.fire = () => true; });
 
   // ---- 画像が読めている（3枚とも 480×480） ----
   const imgs = await page.evaluate(() => Object.fromEntries(Object.entries(PLAYER_IMAGES).map(([k, im]) => [k, [im.complete, im.naturalWidth, im.naturalHeight]])));
