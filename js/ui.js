@@ -229,11 +229,9 @@ function drawTitle(ctx, game, w, h) {
   ctx.save();
   ctx.fillStyle = '#07060d';
   ctx.fillRect(0, 0, w, h);
-  // 猫（仮の図形を大きめに）
+  // 猫（通常の絵を大きめに）
   ctx.translate(w / 2, h * 0.3);
-  ctx.scale(2.2, 2.2);
-  game.titleCat.facing = -Math.PI / 2;
-  game.titleCat.gatling.aim = -Math.PI / 2;
+  ctx.scale(2, 2);
   game.titleCat.draw(ctx);
   ctx.restore();
 

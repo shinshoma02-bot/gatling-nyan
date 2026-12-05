@@ -20,6 +20,18 @@ const CONFIG = {
     standardSpeed: 180,    // 標準の移動速度（px/s）
     legMultiplier: 0.8,    // 短足: 標準の0.8倍
     magnetRange: 40,       // おやつを引き寄せる距離（基本）
+    // 絵（assets/player-*.png・480×480・左向きが正）。当たり判定は radius のまま
+    sprite: {
+      imageSize: 480,
+      size: 120,                              // 描く大きさ（px）。横幅はおよそ110px
+      anchor: { x: 240, y: 330 },             // 絵の中の基準点（体の中心あたり）。player.x,y をここに合わせる
+      // 銃口の位置（絵の中の座標）。状態ごとに違う
+      muzzle: {
+        normal:   { x: 18, y: 374 },
+        firing:   { x: 40, y: 350 },          // 射撃中の絵は銃が写っていないので仮（口元の煙の付け根）
+        overheat: { x: 36, y: 415 },
+      },
+    },
   },
 
   // ガトリング

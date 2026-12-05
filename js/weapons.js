@@ -30,6 +30,7 @@ class Gatling {
     this.aim = -Math.PI / 2;
     this.barrelAngle = 0;   // 銃身の回転の見た目用
     this.firing = false;
+    this.hasTarget = false; // 射程内に敵がいるか（猫の向きを決める）
     this.shots = 0;         // 撃った総数（テスト・HUD用）
     this.soundCd = 0;       // 発射音の間引き（音を出す側で使う）
   }
@@ -53,6 +54,7 @@ class Gatling {
   // target: 最寄りの敵（なければ null）。origin: 猫の位置。bullets: 毛玉の配列
   update(dt, target, origin, bullets) {
     const c = CONFIG.gatling;
+    this.hasTarget = !!target;
     if (target) {
       this.aim = Math.atan2(target.y - origin.y, target.x - origin.x);
     }
@@ -99,13 +101,11 @@ class Gatling {
   }
 
   fire(origin, bullets) {
-    const muzzle = 40; // 銃口の位置（猫の中心から）
-    bullets.push(new Bullet(
-      origin.x + Math.cos(this.aim) * muzzle,
-      origin.y + Math.sin(this.aim) * muzzle,
-      this.aim,
-      upgradeEffects(this.n),
-    ));
+    // 毛玉は絵の銃口から出る（猫の絵を持たない origin のときは中心から40pxに出す）
+    const m = origin.muzzlePos
+      ? origin.muzzlePos()
+      : { x: origin.x + Math.cos(this.aim) * 40, y: origin.y + Math.sin(this.aim) * 40 };
+    bullets.push(new Bullet(m.x, m.y, this.aim, upgradeEffects(this.n)));
     this.shots += 1;
   }
 
