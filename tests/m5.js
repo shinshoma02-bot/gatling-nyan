@@ -1,0 +1,114 @@
+// M5 動作確認: node tests/m5.js
+// タイトル・3択・クリア/ゲームオーバーの画面、スコアとハイスコア、LINEスタンプ導線、起動エラーを確認する
+const path = require('path');
+const { chromium } = require('playwright');
+const outDir = path.join(__dirname, '..', 'docs', 'screenshots');
+const LINE = 'https://store.line.me/stickershop/author/1717696/ja';
+
+const url = 'file://' + path.join(__dirname, '..', 'index.html');
+let failures = 0;
+function check(name, ok, detail = '') {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
+  if (!ok) failures++;
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  await context.clearCookies();
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  await page.goto(url);
+  await page.evaluate(() => { localStorage.removeItem('gatling-nyan.hiscore'); location.reload(); });
+  await page.waitForTimeout(400);
+
+  // ---- タイトル ----
+  check('最初はタイトル画面', (await page.evaluate(() => game.screen)) === 'title');
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: path.join(outDir, 'm5-title.png') });
+
+  // 「LINEスタンプ作者ページ」を押すと、作者ページが新しいタブで開く
+  const btn = await page.evaluate(() => game.buttons.find((b) => b.action === 'line'));
+  const popupPromise = page.waitForEvent('popup', { timeout: 3000 }).catch(() => null);
+  await page.mouse.click(btn.x + btn.w / 2, btn.y + btn.h / 2);
+  const popup = await popupPromise;
+  check('タイトルのLINEボタンで作者ページが開く', !!popup && popup.url().startsWith(LINE), popup ? popup.url() : 'no popup');
+  if (popup) await popup.close();
+
+  // 「はじめる」を押すとプレイが始まる
+  const start = await page.evaluate(() => game.buttons.find((b) => b.action === 'start'));
+  await page.mouse.click(start.x + start.w / 2, start.y + start.h / 2);
+  await page.evaluate(() => { game.frozen = true; });
+  check('はじめるでプレイ開始', (await page.evaluate(() => game.screen)) === 'play');
+
+  // ---- スコア計算（撃破10・経験値1・ボス500・クリア1000） ----
+  const score = await page.evaluate(() => {
+    game.enemies.kills = 3;
+    game.totalXp = 7.9;
+    game.bossDown = true;
+    game.screen = 'play';
+    const a = game.score();
+    game.screen = 'clear';
+    const b = game.score();
+    game.screen = 'play';
+    game.bossDown = false;
+    game.enemies.kills = 0;
+    game.totalXp = 0;
+    return { a, b };
+  });
+  check('スコア: 撃破3×10 + 経験値7 + ボス500', score.a === 30 + 7 + 500, `score=${score.a}`);
+  check('クリアでさらに1000', score.b === score.a + 1000, `score=${score.b}`);
+
+  // ---- 3択: タップで選ぶと強化が適用され、時間が動き出す ----
+  await page.evaluate(() => { game.addXp(5); game.enemies.timer = 1e9; game.simulate(0.1); });
+  const open = await page.evaluate(() => !!game.levelUp);
+  check('レベルアップで3択が出る', open);
+  await page.evaluate(() => game.simulate(0.02)); // 画面を描いて、カードの位置を決める
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: path.join(outDir, 'm5-levelup.png') });
+  const card = await page.evaluate(() => {
+    const r = game.levelUp.rects[1];
+    return { x: r.x + r.w / 2, y: r.y + r.h / 2, id: game.levelUp.choices[1].id };
+  });
+  await page.mouse.click(card.x, card.y);
+  check('カードをタップで選べる', (await page.evaluate(() => !game.levelUp)), `choice=${card.id}`);
+
+  // ---- ゲームオーバー: 体力0で終わり、ハイスコアが保存される ----
+  await page.evaluate(() => {
+    game.player.hp = 0;
+    game.simulate(0.02);
+  });
+  const over = await page.evaluate(() => ({ screen: game.screen, score: game.score(), hi: game.hiscore }));
+  check('体力0でゲームオーバー', over.screen === 'over');
+  const saved = await page.evaluate(() => Number(localStorage.getItem('gatling-nyan.hiscore')));
+  check('ハイスコアが保存される', saved === over.score && over.hi === over.score, `saved=${saved}, score=${over.score}`);
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: path.join(outDir, 'm5-over.png') });
+
+  // もう一度（ボタン）で、新しいプレイが始まる
+  const again = await page.evaluate(() => game.buttons.find((b) => b.action === 'start'));
+  await page.mouse.click(again.x + again.w / 2, again.y + again.h / 2);
+  check('もう一度で新しいプレイ', (await page.evaluate(() => game.screen === 'play' && game.time === 0)));
+
+  // ---- クリア: 10分まで生き残る（残り0.1秒の状態から） ----
+  await page.evaluate(() => { game.player.gatling.update = () => {}; game.enemies.timer = 1e9; game.time = 599.9; game.player.hp = 1e9; game.simulate(0.2); });
+  const clear = await page.evaluate(() => ({ screen: game.screen, score: game.score() }));
+  check('10分でクリア画面', clear.screen === 'clear', `score=${clear.score}`);
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: path.join(outDir, 'm5-clear.png') });
+
+  // 再読み込みしてもハイスコアが残っている
+  await page.reload();
+  await page.waitForTimeout(300);
+  check('ハイスコアは再読み込み後も残る', (await page.evaluate(() => game.hiscore)) === clear.score, `hi=${await page.evaluate(() => game.hiscore)}`);
+
+  check('起動・操作でエラーなし', errors.length === 0, errors.join(' | '));
+  await browser.close();
+  console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILED`);
+  process.exit(failures === 0 ? 0 : 1);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

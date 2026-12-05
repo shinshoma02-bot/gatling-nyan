@@ -132,7 +132,7 @@ function drawHud(ctx, game, w, h) {
   ctx.fillStyle = 'rgba(0,0,0,0.5)';
   ctx.fillRect(bx, by, bw, bh);
   ctx.fillStyle = p.hp > p.maxHp * 0.3 ? '#6fd36f' : '#e05050';
-  ctx.fillRect(bx, by, bw * Math.max(0, p.hp) / p.maxHp, bh);
+  ctx.fillRect(bx, by, bw * Math.min(1, Math.max(0, p.hp) / p.maxHp), bh);
   ctx.strokeStyle = '#fff';
   ctx.lineWidth = 1.5;
   ctx.strokeRect(bx, by, bw, bh);
@@ -217,12 +217,10 @@ function drawButton(ctx, b) {
 }
 
 // ボタンを縦に並べた配置（中央寄せ）
-function buttonLayout(w, h, labels) {
+function buttonLayout(w, h, labels, y0) {
   const bw = Math.min(280, w * 0.8);
   const bh = 48;
   const gap = 14;
-  const total = labels.length * bh + (labels.length - 1) * gap;
-  const y0 = h / 2 + 40;
   return labels.map((l, i) => ({ x: (w - bw) / 2, y: y0 + i * (bh + gap), w: bw, h: bh, ...l }));
 }
 
@@ -247,7 +245,7 @@ function drawTitle(ctx, game, w, h) {
     { label: 'はじめる', action: 'start', primary: true },
     { label: 'LINEスタンプ作者ページ（仮）', action: 'line' },
     { label: `音: ${Sound.enabled ? 'ON' : 'OFF'}`, action: 'sound' },
-  ]);
+  ], h * 0.5 + 100);
   for (const b of game.buttons) drawButton(ctx, b);
   text(ctx, 'PC: WASD・矢印キー　スマホ: 画面を押して動かす', w / 2, h - 30, '12px sans-serif', '#aaa', 'center');
   ctx.restore();
@@ -269,7 +267,7 @@ function drawEnd(ctx, game, w, h) {
     { label: 'もう一度', action: 'start', primary: true },
     { label: 'LINEスタンプ作者ページ（仮）', action: 'line' },
     { label: 'タイトルへ', action: 'title' },
-  ]);
+  ], h * 0.3 + 150);
   for (const b of game.buttons) drawButton(ctx, b);
   ctx.restore();
 }
