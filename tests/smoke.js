@@ -42,7 +42,8 @@ function check(name, ok, detail = '') {
   check('起動エラーなし', errors.length === 0, errors.join(' | '));
 
   // 計測中は実時間で進まないよう止める（simulate で手動に進める）
-  await pc.evaluate(() => { game.frozen = true; game.start(); });
+  // 敵が出ると、ガトリングの回転で移動が遅くなるので、移動テストでは出現を止める
+  await pc.evaluate(() => { game.frozen = true; game.start(); game.enemies.timer = 1e9; });
 
   // 移動速度: 右キーを1秒押す → 標準180 × 0.8 = 144 px/s
   let x0 = await pc.evaluate(() => game.player.x);
