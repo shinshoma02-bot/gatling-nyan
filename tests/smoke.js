@@ -1,0 +1,143 @@
+// M1 動作確認: node tests/smoke.js
+// 起動エラー・移動速度（短足0.8倍）・障害物の当たり判定・仮想スティック・スクリーンショットを確認する
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('playwright');
+
+const root = path.join(__dirname, '..');
+const outDir = path.join(root, 'docs', 'screenshots');
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
+
+const server = http.createServer((req, res) => {
+  let p = decodeURIComponent(req.url.split('?')[0]);
+  if (p === '/') p = '/index.html';
+  const f = path.join(root, p);
+  fs.readFile(f, (err, data) => {
+    if (err) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream' });
+    res.end(data);
+  });
+});
+
+let failures = 0;
+function check(name, ok, detail = '') {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
+  if (!ok) failures++;
+}
+
+(async () => {
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${server.address().port}/`;
+  const browser = await chromium.launch();
+  fs.mkdirSync(outDir, { recursive: true });
+
+  // ---- PC ----
+  const pc = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = [];
+  pc.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  pc.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  await pc.goto(url);
+  await pc.waitForTimeout(300);
+  check('起動エラーなし', errors.length === 0, errors.join(' | '));
+
+  // 計測中は実時間で進まないよう止める（simulate で手動に進める）
+  await pc.evaluate(() => { game.frozen = true; });
+
+  // 移動速度: 右キーを1秒押す → 標準180 × 0.8 = 144 px/s
+  let x0 = await pc.evaluate(() => game.player.x);
+  await pc.keyboard.down('KeyD');
+  await pc.evaluate(() => game.simulate(1));
+  await pc.keyboard.up('KeyD');
+  let dx = (await pc.evaluate(() => game.player.x)) - x0;
+  check('短足の移動速度（右1秒）が 144 px', Math.abs(dx - 144) < 0.5, `dx=${dx.toFixed(2)}`);
+  check('標準比 0.8 倍', Math.abs(dx / 180 - 0.8) < 0.005, `ratio=${(dx / 180).toFixed(3)}`);
+
+  // 斜め移動でも速度が上がらない（長さを1に正規化）
+  const p0 = await pc.evaluate(() => ({ x: game.player.x, y: game.player.y }));
+  await pc.keyboard.down('KeyD');
+  await pc.keyboard.down('KeyS');
+  await pc.evaluate(() => game.simulate(0.5));
+  await pc.keyboard.up('KeyD');
+  await pc.keyboard.up('KeyS');
+  const p1 = await pc.evaluate(() => ({ x: game.player.x, y: game.player.y }));
+  const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+  check('斜め移動も 0.5秒で 72 px（速度は増えない）', Math.abs(dist - 72) < 0.5, `dist=${dist.toFixed(2)}`);
+
+  // 家具（ソファ x:90-410, y:130-260）へ真下から突っ込んでも中に入らない
+  await pc.evaluate(() => { game.player.x = 250; game.player.y = 330; });
+  await pc.keyboard.down('KeyW');
+  await pc.evaluate(() => game.simulate(2));
+  await pc.keyboard.up('KeyW');
+  const sofa = await pc.evaluate(() => {
+    const r = game.stage.obstacles[0];
+    const p = game.player;
+    const inside = p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h;
+    return { y: p.y, inside, bottom: r.y + r.h };
+  });
+  check('ソファにめり込まない', !sofa.inside && sofa.y >= sofa.bottom + 17, `y=${sofa.y.toFixed(1)}, sofa bottom=${sofa.bottom}`);
+
+  // 壁の外へ出ない
+  await pc.evaluate(() => { game.player.x = 100; game.player.y = 900; });
+  await pc.keyboard.down('KeyA');
+  await pc.evaluate(() => game.simulate(3));
+  await pc.keyboard.up('KeyA');
+  const wallX = await pc.evaluate(() => game.player.x);
+  check('壁の内側で止まる', wallX >= 40 + 18 - 0.01 && wallX < 70, `x=${wallX.toFixed(2)}`);
+
+  // 仮想スティック（スマホ想定の touch ポインタ）: 右へ強く押すと右へ動く
+  await pc.evaluate(() => { game.player.x = 600; game.player.y = 900; });
+  await pc.evaluate(() => {
+    const c = document.getElementById('game');
+    const fire = (type, x, y) => c.dispatchEvent(new PointerEvent(type, {
+      pointerId: 7, pointerType: 'touch', clientX: x, clientY: y, bubbles: true,
+    }));
+    fire('pointerdown', 300, 400);
+    fire('pointermove', 300 + 60, 400); // 半径いっぱい右へ
+  });
+  const mv = await pc.evaluate(() => game.input.move());
+  check('仮想スティック右倒しで x 方向 +1', Math.abs(mv.x - 1) < 0.01 && Math.abs(mv.y) < 0.01, `move=${JSON.stringify(mv)}`);
+  await pc.evaluate(() => game.simulate(0.5));
+  const stickX = await pc.evaluate(() => game.player.x);
+  check('スティックで右へ移動', stickX > 600 + 60, `x=${stickX.toFixed(1)}`);
+  await pc.evaluate(() => {
+    const c = document.getElementById('game');
+    c.dispatchEvent(new PointerEvent('pointerup', { pointerId: 7, pointerType: 'touch', bubbles: true }));
+  });
+  const mvAfter = await pc.evaluate(() => game.input.move());
+  check('指を離すと止まる', mvAfter.x === 0 && mvAfter.y === 0);
+
+  // スクリーンショット（人が見る用なので DPR 2）
+  await pc.evaluate(() => { game.player.x = 600; game.player.y = 900; });
+  await pc.waitForTimeout(200);
+  await pc.screenshot({ path: path.join(outDir, 'm1-desktop.png') });
+  await pc.close();
+
+  // ---- スマホ（縦持ち・タッチ） ----
+  const ctxM = await browser.newContext({
+    viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2,
+  });
+  const mob = await ctxM.newPage();
+  const mErrors = [];
+  mob.on('pageerror', (e) => mErrors.push('pageerror: ' + e.message));
+  mob.on('console', (m) => { if (m.type() === 'error') mErrors.push('console: ' + m.text()); });
+  await mob.goto(url);
+  await mob.waitForTimeout(300);
+  await mob.evaluate(() => {
+    const c = document.getElementById('game');
+    c.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 3, pointerType: 'touch', clientX: 200, clientY: 600, bubbles: true }));
+    c.dispatchEvent(new PointerEvent('pointermove', { pointerId: 3, pointerType: 'touch', clientX: 200, clientY: 540, bubbles: true }));
+  });
+  await mob.waitForTimeout(150);
+  await mob.screenshot({ path: path.join(outDir, 'm1-mobile.png') });
+  check('スマホ表示でエラーなし', mErrors.length === 0, mErrors.join(' | '));
+  await ctxM.close();
+
+  await browser.close();
+  server.close();
+  console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILED`);
+  process.exit(failures === 0 ? 0 : 1);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
