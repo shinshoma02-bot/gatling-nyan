@@ -12,7 +12,8 @@
 # 静的サーバーで index.html を開く（ビルド不要）
 python3 -m http.server 8000
 # 動作確認（Playwright が必要）
-node tests/smoke.js
+node tests/smoke.js   # M1: 移動・障害物・仮想スティック
+node tests/m2.js      # M2: 連射の加速・オーバーヒート・ネズミ撃破
 ```
 
 設計は [docs/plan.md](docs/plan.md) を参照。

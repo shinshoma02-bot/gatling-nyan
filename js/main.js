@@ -10,13 +10,18 @@ let viewScale = 1; // ワールド単位 → CSSピクセルの倍率
 const stage = new Stage();
 const input = new Input(canvas);
 const player = new Player(CONFIG.room.w / 2, CONFIG.room.h * 0.75);
+const enemies = new EnemyManager();
+const bullets = [];
 
 // ゲーム全体の状態（デバッグ・テストからも参照する）
 const game = {
   time: 0,        // 経過時間（秒・timeScale込み）
+  over: false,    // 体力が0になったら true
   player,
   stage,
   input,
+  enemies,
+  bullets,
   // 1フレーム分の時間を進める（テストでは描画せずに呼ぶ）
   simulate(seconds) {
     // 大きな時間幅でも壁のすり抜けが起きないよう、1/60秒ずつ区切って進める
@@ -31,8 +36,27 @@ const game = {
 window.game = game;
 
 function update(dt) {
+  if (game.over) return;
   game.time += dt;
+
+  // 1. 移動（回転による減速を含む）
   player.update(dt, input.move(), stage);
+
+  // 2. ガトリング: 射程内で最も近い敵をねらって撃つ
+  const target = enemies.nearest(player.x, player.y, CONFIG.gatling.range);
+  player.gatling.update(dt, target, player, bullets);
+
+  // 3. 毛玉・敵
+  for (const b of bullets) b.update(dt, stage, enemies);
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    if (bullets[i].dead) bullets.splice(i, 1);
+  }
+  enemies.update(dt, player, stage);
+
+  if (player.hp <= 0) {
+    player.hp = 0;
+    game.over = true;
+  }
 }
 
 function resize() {
@@ -69,13 +93,35 @@ function render() {
   const k = dpr * viewScale;
   ctx.setTransform(k, 0, 0, k, -cam.x * k, -cam.y * k);
   stage.draw(ctx);
+  enemies.draw(ctx, player);
+  for (const b of bullets) b.draw(ctx);
   player.draw(ctx);
 
   // 画面座標の物（HUD・仮想スティック）
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   input.drawStick(ctx);
   drawHud(ctx, game, screenW);
+  if (game.over) drawGameOver(ctx, screenW, screenH);
 }
+
+// 仮のゲームオーバー表示（本実装はM5）
+function drawGameOver(ctx, w, h) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 32px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('やられた…（仮）', w / 2, h / 2 - 20);
+  ctx.font = '16px sans-serif';
+  ctx.fillText('タップ か R キーで再開', w / 2, h / 2 + 20);
+  ctx.restore();
+}
+
+// ゲームオーバーからの再開（仮）
+window.addEventListener('keydown', (e) => { if (game.over && e.code === 'KeyR') location.reload(); });
+canvas.addEventListener('pointerdown', () => { if (game.over) location.reload(); });
 
 let last = performance.now();
 function frame(now) {

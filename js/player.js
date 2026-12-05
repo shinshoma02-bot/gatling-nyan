@@ -6,14 +6,15 @@ class Player {
     this.radius = CONFIG.player.radius;
     this.hp = CONFIG.player.hp;
     this.maxHp = CONFIG.player.hp;
-    this.facing = -Math.PI / 2; // 向き（ラジアン）。初期は上
+    this.facing = -Math.PI / 2; // 体の向き（移動方向）。初期は上
     this.walk = 0;              // 歩きのアニメ用の位相
     this.moving = false;
+    this.gatling = new Gatling();
   }
 
-  // 移動速度の倍率（M2で回転による減速を足す）
+  // 移動速度の倍率: 回転が上がっていると遅くなる
   speedFactor() {
-    return 1;
+    return this.gatling.speedFactor();
   }
 
   // 実効の移動速度（px/s）
@@ -101,20 +102,40 @@ class Player {
     ctx.arc(20, 4, 1.8, 0, Math.PI * 2);
     ctx.fill();
 
-    // ガトリング（前足の代わり。前方へ伸びる）
+    // オーバーヒート中は舌を出す
+    if (this.gatling.overheated) {
+      ctx.fillStyle = '#ff7f9c';
+      ctx.beginPath();
+      ctx.ellipse(25, 4, 3, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#a0203a';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(25, 4);
+      ctx.lineTo(25, 9);
+      ctx.stroke();
+    }
+
+    // ガトリング: 銃の付け根（前足）から、ねらいの方向へ向ける
+    const g = this.gatling;
+    ctx.save();
+    ctx.translate(12, 0);
+    ctx.rotate(g.aim - this.facing);
     ctx.fillStyle = '#555a66';
-    ctx.fillRect(12, -4, 30, 8);
+    ctx.fillRect(0, -4, 30, 8);          // 銃身の本体
     ctx.fillStyle = '#2d3039';
-    ctx.fillRect(38, -6, 8, 12);
-    // 銃身の回転リング（M2で回転の見た目に使う）
-    ctx.strokeStyle = '#9aa3b2';
+    ctx.fillRect(26, -6, 8, 12);         // 銃口の付け根
+    // 回転している銃身（回るほど縞が速く流れて見える）
+    ctx.strokeStyle = g.spin > 0.05 ? 'rgba(200,210,225,0.8)' : '#9aa3b2';
     ctx.lineWidth = 1.5;
-    for (const bx of [20, 28]) {
+    for (let i = 0; i < 3; i++) {
+      const bx = 4 + ((i * 9 + g.barrelAngle * 6) % 24);
       ctx.beginPath();
       ctx.moveTo(bx, -5);
       ctx.lineTo(bx, 5);
       ctx.stroke();
     }
+    ctx.restore();
 
     ctx.restore();
   }

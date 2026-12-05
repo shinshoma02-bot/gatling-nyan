@@ -25,6 +25,16 @@ class Stage {
     body.y = Math.min(Math.max(body.y, m), this.h - m);
   }
 
+  // 円（体）が家具に重なっているか（敵の出現位置の判定用）
+  overlapsObstacle(body) {
+    for (const r of this.obstacles) {
+      const cx = Math.min(Math.max(body.x, r.x), r.x + r.w);
+      const cy = Math.min(Math.max(body.y, r.y), r.y + r.h);
+      if (Math.hypot(body.x - cx, body.y - cy) < body.radius) return true;
+    }
+    return false;
+  }
+
   // 円（体）を家具の外へ押し出す。1回の移動量が小さい前提で、軸ごとに呼ぶ
   pushOutOfObstacles(body) {
     for (const r of this.obstacles) {

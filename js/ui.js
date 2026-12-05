@@ -135,5 +135,24 @@ function drawHud(ctx, game, screenW) {
   ctx.fillStyle = '#fff';
   ctx.fillText(`HP ${Math.ceil(Math.max(0, p.hp))} / ${p.maxHp}`, bx, by + bh + 4);
 
+  // ガトリングの回転ゲージ（連射の速さ）。オーバーヒート中は赤く残り秒数を出す
+  const g = p.gatling;
+  const gy = by + bh + 26;
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillRect(bx, gy, bw, bh);
+  if (g.overheated) {
+    ctx.fillStyle = '#e05050';
+    ctx.fillRect(bx, gy, bw * (g.overheatLeft / CONFIG.gatling.overheatSec), bh);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(`オーバーヒート 残り ${g.overheatLeft.toFixed(1)} 秒`, bx, gy + bh + 4);
+  } else {
+    ctx.fillStyle = '#f2c14e';
+    ctx.fillRect(bx, gy, bw * g.spin, bh);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(`連射 ${g.firing || g.spin > 0 ? g.rate().toFixed(1) : '0.0'} 発/秒`, bx, gy + bh + 4);
+  }
+  ctx.strokeStyle = '#fff';
+  ctx.strokeRect(bx, gy, bw, bh);
+
   ctx.restore();
 }
