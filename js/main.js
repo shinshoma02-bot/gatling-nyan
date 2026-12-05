@@ -1,4 +1,4 @@
-// ゲームの起点: 画面サイズ・カメラ・ゲームループ
+// ゲームの起点: 画面サイズ・カメラ・画面の切り替え（タイトル→プレイ→クリア/ゲームオーバー）・ゲームループ
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 
@@ -9,19 +9,24 @@ let viewScale = 1; // ワールド単位 → CSSピクセルの倍率
 
 const stage = new Stage();
 const input = new Input(canvas);
-const player = new Player(CONFIG.room.w / 2, CONFIG.room.h * 0.75);
-const enemies = new EnemyManager();
-const bullets = [];
 
 // ゲーム全体の状態（デバッグ・テストからも参照する）
 const game = {
-  time: 0,        // 経過時間（秒・timeScale込み）
-  over: false,    // 体力が0になったら true
-  player,
+  screen: 'title',   // 'title' | 'play' | 'over' | 'clear'
+  frozen: false,     // テスト用。true の間は時間を進めず、描画だけ行う
   stage,
   input,
-  enemies,
-  bullets,
+  hiscore: loadHiscore(),
+  titleCat: new Player(0, 0),
+  buttons: [],       // 画面のボタン（画面座標の矩形）
+  get over() { return this.screen === 'over'; },
+
+  // 新しいプレイを始める（タイトル・終わりの画面から）
+  start() {
+    newRun();
+    this.screen = 'play';
+  },
+
   // 1フレーム分の時間を進める（テストでは描画せずに呼ぶ）
   simulate(seconds) {
     // 大きな時間幅でも壁のすり抜けが起きないよう、1/60秒ずつ区切って進める
@@ -32,30 +37,155 @@ const game = {
       left -= step;
     }
   },
+
+  // 敵を倒したとき: おやつを落とす
+  dropSnack(e) {
+    if (this.snacks.length >= CONFIG.snack.max) return;
+    this.snacks.push(new Snack(e.x, e.y, CONFIG.enemies[e.kind].xp));
+    Sound.play('kill');
+  },
+
+  // 経験値を入れる。レベルが上がったら、3択を出す順番を増やす
+  addXp(n) {
+    this.xp += n;
+    this.totalXp += n;
+    while (this.xp >= this.xpNeed()) {
+      this.xp -= this.xpNeed();
+      this.level += 1;
+      this.pendingLevels += 1;
+    }
+  },
+
+  xpNeed() {
+    return CONFIG.xp.first + (this.level - 1) * CONFIG.xp.step;
+  },
+
+  xpRatio() {
+    return this.xp / this.xpNeed();
+  },
+
+  // スコア: 撃破・経験値・ボス・クリアで決まる（仮の計算式）
+  score() {
+    const S = CONFIG.score;
+    let s = this.enemies.kills * S.kill + Math.floor(this.totalXp) * S.xp;
+    if (this.bossDown) s += S.boss;
+    if (this.screen === 'clear') s += S.clear;
+    return s;
+  },
+
+  // 3択の中から選ぶ（i は 0〜2）
+  chooseUpgrade(i) {
+    if (!this.levelUp) return;
+    const choice = this.levelUp.choices[i];
+    if (!choice) return;
+    applyChoice(this, choice);
+    this.levelUp = null;
+  },
 };
 window.game = game;
 
+// 1回分のプレイの状態を作り直す
+function newRun() {
+  game.up = { n: {} };
+  game.player = new Player(CONFIG.room.w / 2, CONFIG.room.h * 0.75);
+  game.player.gatling = new Gatling(game.up.n);
+  game.enemies = new EnemyManager();
+  game.bullets = [];
+  game.snacks = [];
+  game.subs = new SubWeapons();
+  game.time = 0;
+  game.level = 1;
+  game.xp = 0;
+  game.totalXp = 0;
+  game.pendingLevels = 0;
+  game.levelUp = null;
+  game.bossDown = false;
+  game.lastShots = 0;
+  game.lastOverheats = 0;
+  game.lastHp = game.player.hp;
+  game.buttons = [];
+  game.ended = false;
+}
+newRun();
+game.screen = 'title';
+
 function update(dt) {
-  if (game.over) return;
+  if (game.screen !== 'play') return;
+  if (game.levelUp) return; // 3択の間は時間を止める
   game.time += dt;
 
-  // 1. 移動（回転による減速を含む）
-  player.update(dt, input.move(), stage);
+  // 1. 移動（回転による減速・肉球ブーツを含む）
+  const p = game.player;
+  p.update(dt, input.move(), stage);
 
   // 2. ガトリング: 射程内で最も近い敵をねらって撃つ
-  const target = enemies.nearest(player.x, player.y, CONFIG.gatling.range);
-  player.gatling.update(dt, target, player, bullets);
-
-  // 3. 毛玉・敵
-  for (const b of bullets) b.update(dt, stage, enemies);
-  for (let i = bullets.length - 1; i >= 0; i--) {
-    if (bullets[i].dead) bullets.splice(i, 1);
+  const target = game.enemies.nearest(p.x, p.y, CONFIG.gatling.range);
+  p.gatling.update(dt, target, p, game.bullets);
+  if (p.gatling.shots !== game.lastShots) {
+    game.lastShots = p.gatling.shots;
+    Sound.play('shot');
   }
-  enemies.update(dt, player, stage);
+  if (p.gatling.overheatCount !== game.lastOverheats) {
+    game.lastOverheats = p.gatling.overheatCount;
+    Sound.play('overheat');
+  }
 
-  if (player.hp <= 0) {
-    player.hp = 0;
-    game.over = true;
+  // 3. 毛玉・サブ武器・敵
+  for (const b of game.bullets) b.update(dt, stage, game.enemies);
+  game.bullets = game.bullets.filter((b) => !b.dead);
+  game.subs.update(dt, p, game.enemies, stage);
+  const bossBefore = game.enemies.bossSpawned;
+  game.enemies.update(dt, p, stage, game);
+  if (!bossBefore && game.enemies.bossSpawned) Sound.play('boss');
+
+  // 4. おやつ（磁石で引き寄せ、取ると経験値）
+  const magnet = upgradeEffects(p.gatling.n).magnet;
+  for (const s of game.snacks) game.addXp(s.update(dt, p, magnet));
+  game.snacks = game.snacks.filter((s) => !s.dead);
+
+  // 5. 体力の減りと、レベルアップ・終わりの判定
+  if (p.hp < game.lastHp) Sound.play('hurt');
+  game.lastHp = p.hp;
+  if (p.hp <= 0) {
+    p.hp = 0;
+    endRun('over');
+    return;
+  }
+  if (game.bossDown || game.time >= CONFIG.timeLimit) {
+    endRun('clear');
+    return;
+  }
+  if (game.pendingLevels > 0) {
+    game.pendingLevels -= 1;
+    game.levelUp = { choices: buildChoices(game) };
+    Sound.play('levelup');
+  }
+}
+
+// プレイの終わり（'over' = 体力0、'clear' = ボス撃破か10分生き残り）
+function endRun(kind) {
+  game.screen = kind;
+  game.buttons = [];
+  if (game.score() > game.hiscore) {
+    game.hiscore = game.score();
+    saveHiscore(game.hiscore);
+  }
+  Sound.play(kind === 'clear' ? 'clear' : 'over');
+}
+
+function loadHiscore() {
+  try {
+    return Number(localStorage.getItem(CONFIG.storageKey)) || 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function saveHiscore(v) {
+  try {
+    localStorage.setItem(CONFIG.storageKey, String(v));
+  } catch (e) {
+    // 保存できない環境（プライベートモードなど）は、今回だけの記録にする
   }
 }
 
@@ -72,19 +202,25 @@ resize();
 
 // カメラ: 猫を中心に映す。部屋の外は映さない（部屋より画面が広ければ部屋を中央に置く）
 function cameraOrigin() {
+  const p = game.player;
   const viewW = screenW / viewScale;
   const viewH = screenH / viewScale;
   const { w: rw, h: rh } = CONFIG.room;
-  let cx = player.x - viewW / 2;
-  let cy = player.y - viewH / 2;
+  let cx = p.x - viewW / 2;
+  let cy = p.y - viewH / 2;
   cx = viewW >= rw ? (rw - viewW) / 2 : Math.min(Math.max(cx, 0), rw - viewW);
   cy = viewH >= rh ? (rh - viewH) / 2 : Math.min(Math.max(cy, 0), rh - viewH);
   return { x: cx, y: cy };
 }
 
 function render() {
-  // 画面全体を黒で塗る（部屋の外側）
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (game.screen === 'title') {
+    drawTitle(ctx, game, screenW, screenH);
+    return;
+  }
+
+  // 画面全体を黒で塗る（部屋の外側）
   ctx.fillStyle = '#07060d';
   ctx.fillRect(0, 0, screenW, screenH);
 
@@ -93,42 +229,60 @@ function render() {
   const k = dpr * viewScale;
   ctx.setTransform(k, 0, 0, k, -cam.x * k, -cam.y * k);
   stage.draw(ctx);
-  enemies.draw(ctx, player);
-  for (const b of bullets) b.draw(ctx);
-  player.draw(ctx);
+  game.enemies.draw(ctx, game.player);
+  for (const s of game.snacks) s.draw(ctx);
+  for (const b of game.bullets) b.draw(ctx);
+  game.subs.draw(ctx, game.player);
+  game.player.draw(ctx);
 
-  // 画面座標の物（HUD・仮想スティック）
+  // 画面座標の物（HUD・仮想スティック・3択・終わりの画面）
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   input.drawStick(ctx);
-  drawHud(ctx, game, screenW);
-  if (game.over) drawGameOver(ctx, screenW, screenH);
+  drawHud(ctx, game, screenW, screenH);
+  if (game.levelUp) drawLevelUp(ctx, game, screenW, screenH);
+  if (game.screen === 'over' || game.screen === 'clear') drawEnd(ctx, game, screenW, screenH);
 }
 
-// 仮のゲームオーバー表示（本実装はM5）
-function drawGameOver(ctx, w, h) {
-  ctx.save();
-  ctx.fillStyle = 'rgba(0,0,0,0.6)';
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#fff';
-  ctx.font = 'bold 32px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('やられた…（仮）', w / 2, h / 2 - 20);
-  ctx.font = '16px sans-serif';
-  ctx.fillText('タップ か R キーで再開', w / 2, h / 2 + 20);
-  ctx.restore();
+// 画面のボタン・3択をタップしたときの処理
+function doAction(action) {
+  if (action === 'start') game.start();
+  else if (action === 'title') game.screen = 'title';
+  else if (action === 'line') window.open(CONFIG.lineUrl, '_blank', 'noopener');
+  else if (action === 'sound') Sound.enabled = !Sound.enabled;
 }
 
-// ゲームオーバーからの再開（仮）
-window.addEventListener('keydown', (e) => { if (game.over && e.code === 'KeyR') location.reload(); });
-canvas.addEventListener('pointerdown', () => { if (game.over) location.reload(); });
+canvas.addEventListener('pointerdown', (e) => {
+  Sound.ensure();
+  const x = e.clientX;
+  const y = e.clientY;
+  if (game.levelUp) {
+    const i = levelUpHit(game, x, y);
+    if (i >= 0) game.chooseUpgrade(i);
+    return;
+  }
+  if (game.screen !== 'play') {
+    const b = game.buttons.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+    if (b) doAction(b.action);
+  }
+});
+
+// キーボード: 3択は 1〜3、タイトル・終わりは Enter / R
+window.addEventListener('keydown', (e) => {
+  Sound.ensure();
+  if (game.levelUp) {
+    const n = { Digit1: 0, Digit2: 1, Digit3: 2 }[e.code];
+    if (n !== undefined) game.chooseUpgrade(n);
+    return;
+  }
+  if (game.screen === 'title' && (e.code === 'Enter' || e.code === 'Space')) doAction('start');
+  if ((game.screen === 'over' || game.screen === 'clear') && e.code === 'KeyR') doAction('start');
+});
 
 let last = performance.now();
 function frame(now) {
   // タブ切り替え直後などの大きな時間差は0.1秒までに抑える
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
-  // frozen: テスト用。true の間は時間を進めず、描画だけ行う
   if (!game.frozen) game.simulate(dt * CONFIG.timeScale);
   render();
   requestAnimationFrame(frame);

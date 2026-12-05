@@ -9,12 +9,12 @@ class Player {
     this.facing = -Math.PI / 2; // 体の向き（移動方向）。初期は上
     this.walk = 0;              // 歩きのアニメ用の位相
     this.moving = false;
-    this.gatling = new Gatling();
+    this.gatling = new Gatling(); // main.js で強化の数を共有させる
   }
 
-  // 移動速度の倍率: 回転が上がっていると遅くなる
+  // 移動速度の倍率: 回転が上がっていると遅くなる。肉球ブーツで速くなる
   speedFactor() {
-    return this.gatling.speedFactor();
+    return this.gatling.speedFactor() * upgradeEffects(this.gatling.n).bootsMul;
   }
 
   // 実効の移動速度（px/s）

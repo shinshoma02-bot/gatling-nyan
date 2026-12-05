@@ -21,7 +21,7 @@ function check(name, ok, detail = '') {
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   await page.goto(url);
   await page.waitForTimeout(200);
-  await page.evaluate(() => { game.frozen = true; });
+  await page.evaluate(() => { game.frozen = true; game.start(); });
 
   // ---- 連射の加速（ガトリング単体・1/60秒刻み） ----
   // 目標を正面の固定位置に置いて、撃ち続ける
@@ -95,7 +95,7 @@ function check(name, ok, detail = '') {
 
   // ---- ネズミ: 毛玉2発（20）で倒れる・体当たりで体力が減る ----
   const rat = await page.evaluate(() => {
-    game.enemies.timer = 1e9; // 出現を止める
+    game.enemies.timer = 1e9; // 出現を止める（小さなテストのため）
     game.enemies.list = [];
     game.player.x = 600; game.player.y = 900; game.player.hp = 100;
     const r = new Rat(600 + 260, 900); // 射程(420)の内側、体当たりの距離の外
@@ -109,8 +109,8 @@ function check(name, ok, detail = '') {
 
   // ---- 体当たりのダメージと体力0のゲームオーバー ----
   const dead = await page.evaluate(() => {
+    game.start();
     game.enemies.list = [];
-    game.over = false;
     game.player.x = 600; game.player.y = 900; game.player.hp = 5;
     game.player.gatling.overheated = false; // 撃ち合いの影響を外す
     const r = new Rat(600 + 20, 900);       // すぐ隣（体当たり）
@@ -124,7 +124,7 @@ function check(name, ok, detail = '') {
 
   // ---- 実プレイ風: 敵を出しながら10秒、スクリーンショット ----
   await page.evaluate(() => {
-    game.over = false;
+    game.start();
     game.enemies.list = [];
     game.enemies.timer = 0.5;
     game.player.hp = 100;

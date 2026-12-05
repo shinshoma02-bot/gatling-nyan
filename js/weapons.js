@@ -1,6 +1,26 @@
-// ガトリング（連射の加速・オーバーヒート・自動ねらい）と毛玉（弾）
+// ガトリング（連射の加速・オーバーヒート・自動ねらい）、毛玉（弾）、サブ武器3種
+// 強化の効果は upgradeEffects() でまとめて計算する（取った回数 n から毎回求める）
+function upgradeEffects(n) {
+  const U = CONFIG.upgrades;
+  const c = (id) => n[id] || 0;
+  return {
+    rateAdd: c('rate') * U.rate.add,
+    coolAfterAdd: c('cool') * U.cool.addSec,
+    coolSubSec: c('cool') * U.cool.subSec,
+    sizeMul: Math.pow(U.size.mul, c('size')) * (c('giant') ? U.giant.sizeMul : 1),
+    dmgMul: c('giant') ? U.giant.dmgMul : 1,
+    bootsMul: 1 + c('boots') * U.boots.add,
+    magnet: CONFIG.player.magnetRange + c('magnet') * U.magnet.add,
+    pierce: c('long') ? U.long.pierce : 0,
+    chainMul: c('static') ? U.static.chainMul : 0,
+    chainRange: U.static.chainRange,
+  };
+}
+
 class Gatling {
-  constructor() {
+  // n: 強化の取った回数（player.up.n と同じオブジェクトを共有する）
+  constructor(n = {}) {
+    this.n = n;
     this.spin = 0;          // 回転の強さ 0〜1（連射の速さを決める）
     this.atMaxTime = 0;     // 最大回転のまま撃ち続けた秒数（オーバーヒート判定用）
     this.overheated = false;
@@ -11,12 +31,23 @@ class Gatling {
     this.barrelAngle = 0;   // 銃身の回転の見た目用
     this.firing = false;
     this.shots = 0;         // 撃った総数（テスト・HUD用）
+    this.soundCd = 0;       // 発射音の間引き（音を出す側で使う）
   }
 
   // 今の連射レート（発/秒）
   rate() {
     const c = CONFIG.gatling;
-    return c.startRate + (c.maxRate - c.startRate) * this.spin;
+    const fx = upgradeEffects(this.n);
+    return c.startRate + (c.maxRate + fx.rateAdd - c.startRate) * this.spin;
+  }
+
+  // 今回の強化を反映した、オーバーヒートまでの秒数と冷却の秒数
+  overheatAfter() {
+    return CONFIG.gatling.overheatAfterSec + upgradeEffects(this.n).coolAfterAdd;
+  }
+  overheatLength() {
+    const fx = upgradeEffects(this.n);
+    return Math.max(CONFIG.upgrades.cool.minOverheatSec, CONFIG.gatling.overheatSec - fx.coolSubSec);
   }
 
   // target: 最寄りの敵（なければ null）。origin: 猫の位置。bullets: 毛玉の配列
@@ -26,6 +57,7 @@ class Gatling {
       this.aim = Math.atan2(target.y - origin.y, target.x - origin.x);
     }
     this.barrelAngle += this.rate() * dt * 0.5;
+    this.soundCd = Math.max(0, this.soundCd - dt);
 
     if (this.overheated) {
       // オーバーヒート中: 撃てない。回転は0へ戻っていく（舌を出す時間）
@@ -40,7 +72,7 @@ class Gatling {
     if (this.firing) {
       this.spin = Math.min(1, this.spin + dt / c.rampSec);
       if (this.spin >= 1 - 1e-9) this.atMaxTime += dt;
-      if (this.atMaxTime >= c.overheatAfterSec) {
+      if (this.atMaxTime >= this.overheatAfter()) {
         this.startOverheat();
         return;
       }
@@ -59,7 +91,7 @@ class Gatling {
 
   startOverheat() {
     this.overheated = true;
-    this.overheatLeft = CONFIG.gatling.overheatSec;
+    this.overheatLeft = this.overheatLength();
     this.overheatCount += 1;
     this.atMaxTime = 0;
     this.shotAcc = 0;
@@ -72,6 +104,7 @@ class Gatling {
       origin.x + Math.cos(this.aim) * muzzle,
       origin.y + Math.sin(this.aim) * muzzle,
       this.aim,
+      upgradeEffects(this.n),
     ));
     this.shots += 1;
   }
@@ -82,17 +115,21 @@ class Gatling {
   }
 }
 
-// 毛玉（弾）: 直進し、敵・家具・壁に当たると消える
+// 毛玉（弾）: 直進し、敵・家具・壁に当たると消える（派生の効果つき）
 class Bullet {
-  constructor(x, y, angle) {
+  constructor(x, y, angle, fx = upgradeEffects({})) {
     this.x = x;
     this.y = y;
     this.vx = Math.cos(angle) * CONFIG.bullet.speed;
     this.vy = Math.sin(angle) * CONFIG.bullet.speed;
     this.life = CONFIG.bullet.life;
-    this.radius = CONFIG.bullet.radius;
-    this.damage = CONFIG.bullet.damage;
-    this.spin = Math.random() * Math.PI * 2;
+    this.radius = CONFIG.bullet.radius * fx.sizeMul;
+    this.damage = CONFIG.bullet.damage * fx.dmgMul;
+    this.pierceLeft = fx.pierce;   // あと何体すり抜けられるか
+    this.chainMul = fx.chainMul;   // 近くの敵への連鎖ダメージ（0なら無し）
+    this.chainRange = fx.chainRange;
+    this.hit = new Set();
+    this.spin = Math.random() * Math.PI * 2; // 見た目の向きをばらつかせる
     this.dead = false;
   }
 
@@ -119,15 +156,36 @@ class Bullet {
     }
     if (this.insideObstacle(stage)) { this.dead = true; return; }
 
-    // 敵に当たったら、ダメージを与えて消える（貫通なし）
     for (const e of enemies.list) {
-      if (e.dead) continue;
+      if (e.dead || this.hit.has(e)) continue;
       const d = Math.hypot(e.x - this.x, e.y - this.y);
       if (d < e.radius + this.radius) {
+        this.hit.add(e);
         e.takeDamage(this.damage);
+        if (this.chainMul > 0) this.chain(e, enemies);
+        if (this.pierceLeft > 0) {
+          this.pierceLeft -= 1;   // すり抜けて、弾は残る
+          continue;
+        }
         this.dead = true;
         return;
       }
+    }
+  }
+
+  // 静電気: 当たった敵の近くの別の敵にも、弱めのダメージ
+  chain(from, enemies) {
+    let best = null;
+    let bestD = this.chainRange;
+    for (const e of enemies.list) {
+      if (e.dead || e === from || this.hit.has(e)) continue;
+      const d = Math.hypot(e.x - from.x, e.y - from.y);
+      if (d <= bestD) { bestD = d; best = e; }
+    }
+    if (best) {
+      this.hit.add(best);
+      best.takeDamage(this.damage * this.chainMul);
+      best.zapFlash = 0.1;
     }
   }
 
@@ -136,7 +194,7 @@ class Bullet {
     ctx.translate(this.x, this.y);
     ctx.rotate(this.spin);
     // 毛玉（毛糸のまり）: 茶色の丸に毛の筋
-    ctx.fillStyle = '#d98a3d';
+    ctx.fillStyle = this.chainMul > 0 ? '#7fd3ff' : '#d98a3d';
     ctx.beginPath();
     ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
     ctx.fill();
@@ -148,5 +206,169 @@ class Bullet {
     ctx.lineTo(this.radius * 0.8, 0);
     ctx.stroke();
     ctx.restore();
+  }
+}
+
+// サブ武器の管理（最大2つ）。またたび弾・レーザーポインター・猫じゃらし旋回
+// subs: [{ type: 'matatabi'|'laser'|'nekojarashi', lv }]
+class SubWeapons {
+  constructor() {
+    this.list = [];          // 持っているサブ武器
+    this.timers = {};        // 種類ごとの次の発動までの秒数
+    this.decoys = [];        // レーザーポインターのおとり { x, y, life }
+    this.fx = [];            // 見た目用の効果（爆発の輪など）
+    this.featherAngle = 0;   // 猫じゃらしの回転角
+  }
+
+  get(type) {
+    return this.list.find((s) => s.type === type) || null;
+  }
+
+  // 強化で増やす。新しい武器なら枠（最大2）を使う
+  add(type) {
+    const have = this.get(type);
+    if (have) {
+      have.lv = Math.min(have.lv + 1, CONFIG.upgrades.subLvMax);
+    } else {
+      this.list.push({ type, lv: 1 });
+      this.timers[type] = 0.5; // 取った直後は少し待ってから発動
+    }
+  }
+
+  canAdd(type) {
+    const have = this.get(type);
+    if (have) return have.lv < CONFIG.upgrades.subLvMax;
+    return this.list.length < CONFIG.upgrades.subMax;
+  }
+
+  // 敵の目標: おとりの近くの敵は、猫ではなくおとりへ向かう
+  goalFor(enemy, player) {
+    for (const d of this.decoys) {
+      if (Math.hypot(enemy.x - d.x, enemy.y - d.y) < CONFIG.sub.laser.lure) return d;
+    }
+    return player;
+  }
+
+  update(dt, player, enemies, stage) {
+    const S = CONFIG.sub;
+    this.featherAngle += dt * S.nekojarashi.speed;
+    for (const d of this.decoys) d.life -= dt;
+    this.decoys = this.decoys.filter((d) => d.life > 0);
+    for (const f of this.fx) f.t += dt;
+    this.fx = this.fx.filter((f) => f.t < f.max);
+
+    for (const s of this.list) {
+      if (s.type === 'matatabi') {
+        this.timers.matatabi -= dt;
+        if (this.timers.matatabi <= 0) {
+          this.timers.matatabi = S.matatabi.cd * Math.pow(0.9, s.lv - 1);
+          this.matatabi(s.lv, player, enemies);
+        }
+      } else if (s.type === 'laser') {
+        this.timers.laser -= dt;
+        if (this.timers.laser <= 0) {
+          this.timers.laser = S.laser.cd;
+          this.laser(s.lv, player, stage);
+        }
+      } else if (s.type === 'nekojarashi') {
+        this.nekojarashi(s.lv, player, enemies);
+      }
+    }
+  }
+
+  // またたび弾: 最寄りの敵の足元で小爆発。範囲の敵を中心へ引き寄せる
+  matatabi(lv, player, enemies) {
+    const S = CONFIG.sub.matatabi;
+    const t = enemies.nearest(player.x, player.y, S.range);
+    if (!t) return;
+    const dmg = S.damage * (1 + S.perLvDamage * (lv - 1));
+    for (const e of enemies.list) {
+      if (e.dead) continue;
+      const d = Math.hypot(e.x - t.x, e.y - t.y);
+      if (d < S.radius + e.radius) e.takeDamage(dmg);
+      else if (d < S.pullRadius) {
+        // 引き寄せ（少しずつ中心へ）
+        e.x += (t.x - e.x) / d * S.pull * 0.3;
+        e.y += (t.y - e.y) / d * S.pull * 0.3;
+      }
+    }
+    this.fx.push({ type: 'boom', x: t.x, y: t.y, t: 0, max: 0.4, r: S.radius });
+  }
+
+  // レーザーポインター: 猫の近くにおとりを出す（敵がそちらへ向かう）
+  laser(lv, player, stage) {
+    const S = CONFIG.sub.laser;
+    const a = Math.random() * Math.PI * 2;
+    const x = Math.min(Math.max(player.x + Math.cos(a) * S.reach, stage.wall), stage.w - stage.wall);
+    const y = Math.min(Math.max(player.y + Math.sin(a) * S.reach, stage.wall), stage.h - stage.wall);
+    this.decoys.push({ x, y, life: S.life + S.lifePerLv * (lv - 1) });
+  }
+
+  // 猫じゃらし旋回: 猫の周りを回る羽根が触れた敵にダメージ（Lvで羽根が増える）
+  nekojarashi(lv, player, enemies) {
+    const S = CONFIG.sub.nekojarashi;
+    for (const f of this.feathers(lv, player)) {
+      for (const e of enemies.list) {
+        if (e.dead) continue;
+        if ((e.featherCd || 0) > 0) continue;
+        if (Math.hypot(e.x - f.x, e.y - f.y) < S.size + e.radius) {
+          e.takeDamage(S.damage);
+          e.featherCd = S.hitCd;
+        }
+      }
+    }
+  }
+
+  feathers(lv, player) {
+    const S = CONFIG.sub.nekojarashi;
+    const out = [];
+    for (let i = 0; i < lv; i++) {
+      const a = this.featherAngle + i * Math.PI * 2 / lv;
+      out.push({ x: player.x + Math.cos(a) * S.radius, y: player.y + Math.sin(a) * S.radius, a });
+    }
+    return out;
+  }
+
+  draw(ctx, player) {
+    // おとり（レーザーの点）
+    for (const d of this.decoys) {
+      const blink = 0.6 + 0.4 * Math.sin(d.life * 20);
+      ctx.fillStyle = `rgba(255,40,40,${blink})`;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255,40,40,${0.3 * blink})`;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, 18, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 爆発の輪
+    for (const f of this.fx) {
+      if (f.type !== 'boom') continue;
+      const k = f.t / f.max;
+      ctx.strokeStyle = `rgba(255,190,80,${1 - k})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r * (0.4 + 0.6 * k), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 猫じゃらしの羽根
+    const nk = this.get('nekojarashi');
+    if (nk) {
+      for (const f of this.feathers(nk.lv, player)) {
+        ctx.strokeStyle = '#f5e6c8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(player.x, player.y);
+        ctx.lineTo(f.x, f.y);
+        ctx.stroke();
+        ctx.fillStyle = '#e8775a';
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 }
