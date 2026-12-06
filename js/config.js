@@ -26,15 +26,15 @@ const CONFIG = {
       size: 128,                 // 立ち絵の描く大きさ（px）。横幅はおよそ110px
       footOffset: 106,           // 足元（feet）を、体の中心（player.x, player.y）からどれだけ下に置くか（絵の単位）
       feet: { x: 244, y: 436 },  // 立ち・射撃・オーバーヒート絵の足元の位置（絵の中）
-      walkScale: 0.70,           // 歩行コマは元の絵が約1.4倍大きいので、立ち絵と同じ大きさに縮める
-      walkFeet: { x: 240, y: 433 },
+      walkScale: 1.0,           // 歩行コマは元の絵が約1.4倍大きいので、立ち絵と同じ大きさに縮める
+      walkFeet: { x: 240, y: 435 },
       walkFrames: 8,             // 歩行コマの数（walk-1.png 〜 walk-8.png）
       walkFps: 11,               // 移動中のコマ送り（毎秒）
       // 銃口の位置（絵の中の座標）。毛玉はここから出る。射撃中の絵の銃口で撃つ
       muzzle: {
-        normal:   { x: 44, y: 361 },
+        normal:   { x: 44, y: 362 },
         firing:   { x: 145, y: 340 },
-        overheat: { x: 84, y: 358 },
+        overheat: { x: 82, y: 355 },
       },
     },
   },
