@@ -305,7 +305,7 @@ function buttonLayout(w, h, labels, y0) {
 // 画像: キービジュアル（撃っている猫）・確定テロップ・アニメ用（フラッシュ・飛翔テロップ・硝煙・薬莢）
 // 登場: 銃口から奥の小さい状態で打ち出し → 手前へ迫りながら上へ飛ぶ → 行き過ぎて戻り、中央に収まる
 const TITLE_IMAGES = {
-  key: loadImage('assets/title-keyvisual.png'),   // 960×960。左向き・反転しない
+  cat: [1, 2, 3, 4, 5, 6].map((i) => loadImage(`assets/catfire-${i}.png`)),  // 960×960・左向き・反転しない（猫の発射アニメ）
   telop: loadImage('assets/title-telop.png'),     // 1600×640（収まった後の確定テロップ）
   fly: [loadImage('assets/telop-fly-3.png'), loadImage('assets/telop-fly-2.png'), loadImage('assets/telop-fly-1.png')], // 奥→手前
   flash: [1, 2, 3, 4, 5, 6].map((i) => loadImage(`assets/flash-${i}.png`)),  // 640×640・中心 (320,320)
@@ -320,19 +320,49 @@ function titleLayout(w, h) {
   const th = tw * TITLE_TELOP_RATIO;
   const telopTop = h * 0.04;
   const telopBottom = telopTop + th;
-  const K = Math.min(w * 0.92, h * 0.44);      // キービジュアルの一辺（px）
+  const K = Math.min(w * 0.92, h * 0.44);      // 猫の絵の一辺（px）
   const ks = K / 960;
   const contentTop = telopBottom + 52;         // 猫の頭が、テロップと文字の下からこれだけ空く
   const kvY = contentTop - 233 * ks;           // 絵の中の 233 が猫の頭の上端
   const kvX = (w - K) / 2;
+  // 銃口の位置（画面の座標）。コマごとに違う
+  const muzzles = CONFIG.title.catMuzzle.map((m) => ({ x: kvX + m.x * ks, y: kvY + m.y * ks }));
   return {
     telop: { cx: w / 2, cy: telopTop + th / 2, w: tw, h: th },
     kv: { x: kvX, y: kvY, size: K, k: ks },
-    muzzle: { x: kvX + CONFIG.title.keyMuzzle.x * ks, y: kvY + CONFIG.title.keyMuzzle.y * ks },
+    muzzles,
+    muzzle: muzzles[1],                          // テロップを打ち出す位置（発射の瞬間のコマ）
     subY: telopBottom + 8,
     hiscoreY: telopBottom + 26,
     buttonsY: kvY + 726 * ks + 14,             // 猫の足元の下
   };
+}
+
+// 猫のコマ（catfire の番号 0〜5 = 1〜6）と、フラッシュのコマ（0〜5、無ければ -1）を、時刻から決める
+// 発射の瞬間(2) → 連射の揺れ(3・4) → 終わりかけ(5) → 戻る直前(6) → 通常(1)。収まった後は、待機中の短い連射を一定間隔で
+function catPose(t) {
+  const T = CONFIG.title;
+  const launch = T.launchSec;
+  const land = launch + T.flySec;
+  const flashAt = (s) => (s >= 0 && s < 6 * T.flashFrameSec ? Math.floor(s / T.flashFrameSec) : -1);
+  if (t < launch) return { idx: 0, flashIdx: -1 };
+  const lt = t - launch;
+  if (t < land) {
+    if (lt < T.catFireSec) return { idx: 1, flashIdx: flashAt(lt) };
+    const k = Math.floor((lt - T.catFireSec) / T.catShakeSec) % 2;
+    return { idx: k ? 3 : 2, flashIdx: flashAt(lt) };
+  }
+  const ls = t - land;
+  if (ls < 0.12) return { idx: 4, flashIdx: -1 };      // 5: 終わりかけ（フラッシュが消える）
+  if (ls < 0.22) return { idx: 5, flashIdx: -1 };      // 6: 通常へ戻る直前
+  const st = ls - 0.6;                                  // 収まってから少し間をあける
+  if (st >= 0) {
+    const u = st % T.sparkEverySec;
+    const seq = [1, 2, 3, 4, 5, 0];                     // 2→3→4→5→6→1
+    const step = Math.floor(u / T.catBurstStepSec);
+    if (step < seq.length) return { idx: seq[step], flashIdx: flashAt(u), burst: u };
+  }
+  return { idx: 0, flashIdx: -1 };
 }
 
 // 着地の揺れ（画面全体を少し揺らす）
@@ -396,45 +426,45 @@ function drawTitle(ctx, game, w, h) {
   ctx.save();
   ctx.translate(sh.x, sh.y);
 
-  // キービジュアル（最初にふわっと出る）
+  // 猫（発射アニメのコマ。最初にふわっと出る）
+  const pose = catPose(t);
   ctx.globalAlpha = Math.min(1, t / 0.3);
-  ctx.drawImage(TITLE_IMAGES.key, L.kv.x, L.kv.y, L.kv.size, L.kv.size);
+  ctx.drawImage(TITLE_IMAGES.cat[pose.idx], L.kv.x, L.kv.y, L.kv.size, L.kv.size);
   ctx.globalAlpha = 1;
 
-  // 硝煙: 飛んでいる間、銃口から出て後ろに残る（テロップより先に描く）
+  // 硝煙: 飛んでいる間、銃口から出て後ろに残る（テロップより先に描く）。出た時のコマの銃口から
   for (let k = 0; ; k++) {
     const born = launch + k * T.smokeEverySec;
     if (born > land + 0.2) break;
     const age = t - born;
     if (age < 0 || age > T.smokeLifeSec) continue;
+    const bm = L.muzzles[catPose(born).idx];
     const a = Math.min(1, age * 6) * (1 - age / T.smokeLifeSec) * 0.85;
     const img = TITLE_IMAGES.smoke[Math.min(3, Math.floor(age / 0.33))];
     const size = L.kv.size * (0.5 + 0.35 * age / T.smokeLifeSec);
-    drawCentered(ctx, img, M.x + age * 30 * L.kv.k, M.y - age * 22 * L.kv.k, size, size, a);
+    drawCentered(ctx, img, bm.x + age * 30 * L.kv.k, bm.y - age * 22 * L.kv.k, size, size, a);
   }
 
-  // 打ち出しの瞬間: 銃口フラッシュ（flash-1〜6 のコマ送り）
-  if (lt >= 0 && lt < 6 * T.flashFrameSec) {
-    const i = Math.floor(lt / T.flashFrameSec);
-    const size = L.kv.size * 0.6;
-    drawCentered(ctx, TITLE_IMAGES.flash[i], M.x, M.y, size, size);
+  // フラッシュ（flash-1〜6 のコマ再生）: 打ち出しの瞬間と、待機中の連射の時。表示中のコマの銃口に重ねる
+  if (pose.flashIdx >= 0) {
+    const fm = L.muzzles[pose.idx];
+    const size = L.kv.size * (pose.burst !== undefined || t < land ? 0.6 : 0.35);
+    drawCentered(ctx, TITLE_IMAGES.flash[pose.flashIdx], fm.x, fm.y, size, size);
   }
 
   // テロップ: 奥の小さい状態で打ち出し → 手前へ迫って上へ → 行き過ぎて戻り、中央に収まる
   if (lt >= 0) {
-    const pose = telopPose(lt, L, M);
-    if (pose.which === 'final') {
+    const tp = telopPose(lt, L, M);
+    if (tp.which === 'final') {
       let scale = 1;
       if (lt >= T.flySec) scale = 1 + T.pulseAmp * Math.sin(Math.PI * 2 * (t - land) / T.pulseSec);  // 収まった後の脈打ち
-      const img = TITLE_IMAGES.telop;
-      drawCentered(ctx, img, pose.x, pose.y, L.telop.w * scale, L.telop.h * scale, 1);
+      drawCentered(ctx, TITLE_IMAGES.telop, tp.x, tp.y, L.telop.w * scale, L.telop.h * scale, 1);
     } else {
-      const img = TITLE_IMAGES.fly[{ 'fly-3': 0, 'fly-2': 1, 'fly-1': 2 }[pose.which]];
-      drawCentered(ctx, img, pose.x, pose.y, L.telop.w * pose.scale, L.telop.h * pose.scale, Math.min(1, pose.p * 6));
+      drawCentered(ctx, TITLE_IMAGES.fly[{ 'fly-3': 0, 'fly-2': 1, 'fly-1': 2 }[tp.which]], tp.x, tp.y, L.telop.w * tp.scale, L.telop.h * tp.scale, Math.min(1, tp.p * 6));
     }
   }
 
-  // 着地: 薬莢が数個、回転しながら飛び散る
+  // 薬莢: 着地のときに数個、回転しながら飛び散る
   const ls = t - land;
   if (ls >= 0 && ls < T.shellSec) {
     const ox = L.telop.cx;
@@ -447,14 +477,14 @@ function drawTitle(ctx, game, w, h) {
       drawCentered(ctx, TITLE_IMAGES.shell, x, y, 40, 40, 1 - ls / T.shellSec, ls * (9 + i * 2));
     }
   }
-
-  // 収まった後の待機: キービジュアルの銃口で、フラッシュ（flash-1〜6）のコマ再生を一定間隔で
-  const st = t - land - 0.6;
-  if (st >= 0) {
-    const u = st % T.sparkEverySec;
-    if (u < 6 * T.flashFrameSec) {
-      const size = L.kv.size * 0.35;
-      drawCentered(ctx, TITLE_IMAGES.flash[Math.floor(u / T.flashFrameSec)], M.x, M.y, size, size, 0.9);
+  // 待機中の連射の薬莢: 連射の始まりから、銃口の少し上へはねる
+  if (pose.burst !== undefined) {
+    const bm = L.muzzles[pose.idx];
+    for (let i = 0; i < 3; i++) {
+      const u = pose.burst;
+      const x = bm.x + (i - 1) * 16 + u * 60 * L.kv.k * 3;
+      const y = bm.y - u * 120 * L.kv.k * 3 + 0.5 * 900 * L.kv.k * 3 * u * u;
+      drawCentered(ctx, TITLE_IMAGES.shell, x, y, 26, 26, Math.max(0, 1 - u / 0.6), u * (7 + i * 3));
     }
   }
   ctx.restore();   // 揺れここまで

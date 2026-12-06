@@ -146,6 +146,33 @@ function check(name, ok, detail = '') {
   await page.waitForTimeout(80);
   await page.screenshot({ path: path.join(outDir, 'm5-title-flying.png') });
   await page.evaluate(() => { game.frozen = false; });
+  // ---- 猫の発射アニメ: 打ち出しで 1→2、連射中は 3・4、終わりかけ 5→6→1。待機中も短い連射 ----
+  const cat = await page.evaluate(() => {
+    const T = CONFIG.title;
+    const L0 = T.launchSec, land = T.launchSec + T.flySec;
+    const runs = (from, to) => {
+      const out = [];
+      for (let t = from; t < to; t += 0.01) { const i = catPose(t).idx; if (out[out.length - 1] !== i) out.push(i); }
+      return out;
+    };
+    const flight = []; for (let t = L0 + 0.1; t < land - 0.1; t += 0.01) flight.push(catPose(t).idx);
+    const L = titleLayout(390, 844);
+    return {
+      start: runs(0, L0 + 0.02).join('>'),                 // 打ち出し前後: 1 → 2
+      after: runs(land, land + 0.4).join('>'),             // 収まる頃: 5 → 6 → 1
+      flight: [...new Set(flight)].sort().join(','),       // 飛んでいる間: 3 と 4 だけ
+      flashAtLaunch: catPose(L0 + 0.01).flashIdx,
+      idle: runs(land + 0.6, land + 0.6 + T.sparkEverySec).join('>'),
+      launchFromFrame2: Math.abs(L.muzzle.x - L.muzzles[1].x) < 1e-9 && Math.abs(L.muzzle.y - L.muzzles[1].y) < 1e-9,
+    };
+  });
+  check('猫: 打ち出しの瞬間に発射の絵（2）に変わる', cat.start === '0>1>2' || cat.start === '0>1', cat.start);
+  check('猫: 収まる頃に 5→6→1 と戻る', cat.after === '4>5>0', cat.after);
+  check('猫: 飛んでいる間は連射の絵（3・4）を使う', cat.flight === '2,3', cat.flight);
+  check('猫: 打ち出しの瞬間にフラッシュが出る', cat.flashAtLaunch === 0, `flash=${cat.flashAtLaunch}`);
+  check('猫: 待機中の短い連射は 2→3→4→5→6→1 の順', cat.idle.includes('1>2>3>4>5>0'), cat.idle);
+  check('猫: テロップは発射の瞬間の銃口（2）から打ち出す', cat.launchFromFrame2, '');
+
   const titleAgain = await page.evaluate(() => { game.titleT = 5; doAction('title'); return { t: game.titleT, screen: game.screen }; });
   check('タイトルに戻ると登場アニメを最初から再生する', titleAgain.t === 0 && titleAgain.screen === 'title', JSON.stringify(titleAgain));
 
