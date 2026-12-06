@@ -81,15 +81,201 @@ function applyChoice(game, choice) {
 }
 
 // ---- 描画・タップ判定（画面座標・CSSピクセル） ----
+// 強化ごとの見た目: 色（種類の色）・アイコン（このゲームのモチーフ）・今のレベルの文字
+// 色分け: 銃の側（黄・鋼）／猫の側（ピンク・クリーム）／風（水色）／サブ武器（緑・赤・橙）
+const UPGRADE_LOOK = {
+  rate: { accent: '#ffd34e' },        // 連射＝銃弾（黄）
+  cool: { accent: '#9fe3ff' },        // 冷却＝風の渦（水色）
+  size: { accent: '#ffb3d1' },        // 毛玉の大きさ＝毛玉（ピンク）
+  boots: { accent: '#ff9fc0' },       // 移動＝肉球（ピンク）
+  magnet: { accent: '#ff7b7b' },      // おやつ磁石＝U字の磁石（赤）
+  churu: { accent: '#ff7aa8' },       // 体力＝ハート（レア）
+  static: { accent: '#ffe27a' },      // 静電気＝稲妻（黄）
+  giant: { accent: '#ffb07a' },       // 巨大毛玉＝大きい毛玉（橙）
+  long: { accent: '#fff1d6' },        // 長毛＝毛の長い毛玉（クリーム）
+  sub_matatabi: { accent: '#7ed957' },   // またたび＝葉（緑）
+  sub_laser: { accent: '#ff5d5d' },      // レーザー＝赤い点（赤）
+  sub_nekojarashi: { accent: '#ffcf6b' }, // 猫じゃらし＝羽（橙）
+};
+
+// 今のレベル（取った回数）と、最大・文字
+function upgradeLevel(game, c) {
+  const U = CONFIG.upgrades;
+  if (c.id.startsWith('sub_')) {
+    const have = game.subs.get(c.id.slice(4));
+    const lv = have ? have.lv : 0;
+    return { lv, max: CONFIG.upgrades.subLvMax, text: lv === 0 ? 'はじめて持つ' : `Lv ${lv} → ${lv + 1}` };
+  }
+  if (c.id === RARE_ID) return { lv: 0, max: 1, text: 'その場で回復（レア）' };
+  if (['static', 'giant', 'long'].includes(c.id)) return { lv: 0, max: 1, text: 'はじめて取る（1回だけ）' };
+  const lv = game.up.n[c.id] || 0;
+  const max = U[c.id].max;
+  return { lv, max, text: `Lv ${lv} → ${lv + 1}（最大 ${max}）` };
+}
+
+// 強化のアイコン（コードで描く。cx, cy が中心、s が大きさの目安）
+function drawUpgradeIcon(ctx, id, cx, cy, s) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  if (id === 'rate') {
+    // 銃弾が3発（真鍮の薬莢と、銀の弾先）
+    for (const k of [-1, 0, 1]) {
+      const x = cx + k * s * 0.5;
+      ctx.fillStyle = '#e0b050';
+      ctx.fillRect(x - s * 0.18, cy - s * 0.1, s * 0.36, s * 0.7);
+      ctx.fillStyle = '#d9e0ee';
+      ctx.beginPath();
+      ctx.moveTo(x - s * 0.18, cy - s * 0.1);
+      ctx.lineTo(x + s * 0.18, cy - s * 0.1);
+      ctx.lineTo(x, cy - s * 0.7);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (id === 'cool') {
+    // 風の渦（3本の弧）
+    ctx.strokeStyle = '#9fe3ff';
+    ctx.lineWidth = s * 0.16;
+    for (const r of [0.35, 0.65]) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, s * r, Math.PI * 0.9, Math.PI * 1.9);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(cx - s * 0.2, cy + s * 0.2, s * 0.2, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (id === 'size' || id === 'giant' || id === 'long') {
+    // 毛玉（大きさの違い・毛の長さの違い）
+    const big = id === 'giant';
+    const r = big ? s * 0.8 : s * 0.6;
+    ctx.fillStyle = id === 'giant' ? '#ffb07a' : id === 'long' ? '#fff1d6' : '#ffb3d1';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = s * 0.12;
+    const n = id === 'long' ? 6 : 8;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + 0.2;
+      const len = id === 'long' ? s * 0.6 : s * 0.22;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      ctx.lineTo(cx + Math.cos(a) * (r + len), cy + Math.sin(a) * (r + len));
+      ctx.stroke();
+    }
+  } else if (id === 'boots') {
+    // 肉球（大きな手のひら＋4つの指）
+    ctx.fillStyle = '#ff9fc0';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + s * 0.22, s * 0.5, s * 0.42, 0, 0, Math.PI * 2);
+    ctx.fill();
+    for (const k of [-0.55, -0.18, 0.18, 0.55]) {
+      ctx.beginPath();
+      ctx.arc(cx + k * s, cy - s * (Math.abs(k) > 0.4 ? 0.22 : 0.42), s * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (id === 'magnet') {
+    // おやつ磁石（U字）
+    const r = s * 0.5;
+    ctx.strokeStyle = '#ff7b7b';
+    ctx.lineWidth = s * 0.3;
+    ctx.beginPath();
+    ctx.moveTo(cx - r, cy - s * 0.6);
+    ctx.lineTo(cx - r, cy - s * 0.05);
+    ctx.arc(cx, cy - s * 0.05, r, Math.PI, 0, true);
+    ctx.lineTo(cx + r, cy - s * 0.6);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(cx - r - s * 0.15, cy - s * 0.66, s * 0.3, s * 0.2);
+    ctx.fillRect(cx + r - s * 0.15, cy - s * 0.66, s * 0.3, s * 0.2);
+  } else if (id === 'churu') {
+    // ハート（体力）
+    ctx.fillStyle = '#ff7aa8';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + s * 0.7);
+    ctx.bezierCurveTo(cx - s * 1.1, cy + s * 0.05, cx - s * 0.6, cy - s * 0.85, cx, cy - s * 0.3);
+    ctx.bezierCurveTo(cx + s * 0.6, cy - s * 0.85, cx + s * 1.1, cy + s * 0.05, cx, cy + s * 0.7);
+    ctx.fill();
+  } else if (id === 'static') {
+    // 稲妻（静電気）
+    ctx.fillStyle = '#ffe27a';
+    ctx.beginPath();
+    ctx.moveTo(cx + s * 0.15, cy - s * 0.8);
+    ctx.lineTo(cx - s * 0.45, cy + s * 0.1);
+    ctx.lineTo(cx - s * 0.02, cy + s * 0.1);
+    ctx.lineTo(cx - s * 0.15, cy + s * 0.8);
+    ctx.lineTo(cx + s * 0.45, cy - s * 0.1);
+    ctx.lineTo(cx + s * 0.02, cy - s * 0.1);
+    ctx.closePath();
+    ctx.fill();
+  } else if (id === 'sub_matatabi') {
+    // またたび（葉）
+    ctx.fillStyle = '#7ed957';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, s * 0.28, s * 0.7, Math.PI / 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#2f6b1f';
+    ctx.lineWidth = s * 0.08;
+    ctx.beginPath();
+    ctx.moveTo(cx - s * 0.35, cy + s * 0.35);
+    ctx.lineTo(cx + s * 0.35, cy - s * 0.35);
+    ctx.stroke();
+  } else if (id === 'sub_laser') {
+    // レーザーポインター（赤い点と輪）
+    ctx.fillStyle = 'rgba(255,93,93,0.3)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, s * 0.7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ff5d5d';
+    ctx.beginPath();
+    ctx.arc(cx, cy, s * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd0d0';
+    ctx.lineWidth = s * 0.1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, s * 0.5, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (id === 'sub_nekojarashi') {
+    // 猫じゃらし（棒と羽）
+    ctx.strokeStyle = '#8a5a2b';
+    ctx.lineWidth = s * 0.1;
+    ctx.beginPath();
+    ctx.moveTo(cx - s * 0.45, cy + s * 0.75);
+    ctx.lineTo(cx + s * 0.15, cy - s * 0.1);
+    ctx.stroke();
+    ctx.fillStyle = '#ffcf6b';
+    ctx.beginPath();
+    ctx.arc(cx + s * 0.3, cy - s * 0.35, s * 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fff3d0';
+    ctx.lineWidth = s * 0.07;
+    for (const a of [-0.8, -0.3, 0.2]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + s * 0.3, cy - s * 0.35);
+      ctx.lineTo(cx + s * 0.3 + Math.cos(a + 2) * s * 0.7, cy - s * 0.35 + Math.sin(a + 2) * s * 0.7);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+// カードの置き場所。横に3枚（広い画面）、または縦に並べる（スマホ幅）
 function levelUpCards(w, h, count) {
-  const cw = Math.min(260, (w - 60) / 3);
-  const ch = 150;
   const gap = 16;
-  const total = count * cw + (count - 1) * gap;
-  const x0 = (w - total) / 2;
-  const y0 = h / 2 - ch / 2;
   const rects = [];
-  for (let i = 0; i < count; i++) rects.push({ x: x0 + i * (cw + gap), y: y0, w: cw, h: ch });
+  if (w >= 520) {
+    const cw = Math.min(260, (w - 60) / 3);
+    const ch = 196;
+    const total = count * cw + (count - 1) * gap;
+    const x0 = (w - total) / 2;
+    const y0 = h / 2 - ch / 2;
+    for (let i = 0; i < count; i++) rects.push({ x: x0 + i * (cw + gap), y: y0, w: cw, h: ch, compact: false });
+  } else {
+    const cw = Math.min(320, w - 40);
+    const ch = 92;
+    const total = count * ch + (count - 1) * 12;
+    const y0 = h / 2 - total / 2 + 20;
+    for (let i = 0; i < count; i++) rects.push({ x: (w - cw) / 2, y: y0 + i * (ch + 12), w: cw, h: ch, compact: true });
+  }
   return rects;
 }
 
@@ -102,36 +288,61 @@ function drawLevelUp(ctx, game, w, h) {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#ffd34e';
   ctx.font = 'bold 26px sans-serif';
-  ctx.fillText(`レベルアップ！ Lv ${game.level}`, w / 2, h / 2 - 130);
-
   const rects = levelUpCards(w, h, choices.length);
+  const headY = rects.length && rects[0].compact ? rects[0].y - 34 : h / 2 - 130;
+  ctx.fillText(`レベルアップ！ Lv ${game.level}`, w / 2, headY);
+
   game.levelUp.rects = rects;
   const d = CONFIG.ui.btnDepth;
   choices.forEach((c, i) => {
     const r0 = rects[i];
     // ボタンと同じ立体: 下に厚み（縁）。選んだ時は上の面が沈む（ボタンと同じ押し感）
     const sink = d * (game.levelUp.pressI === i ? pressAmount(game.levelUp.pressAt) : 0);
-    const r = { x: r0.x, y: r0.y + sink, w: r0.w, h: r0.h };
-    ctx.fillStyle = c.rare ? '#6b4a8c' : '#232943';   // 厚み（縁）
+    const r = { x: r0.x, y: r0.y + sink, w: r0.w, h: r0.h, compact: r0.compact };
+    const look = UPGRADE_LOOK[c.id] || { accent: '#8fa0d0' };
+    const accent = c.rare ? '#ffd34e' : look.accent;
+    const lvl = upgradeLevel(game, c);
+    ctx.fillStyle = '#232943';                         // 厚み（縁）
     roundRectPath(ctx, r0.x, r0.y + d, r0.w, r0.h, 14);
     ctx.fill();
-    ctx.fillStyle = c.rare ? '#4a3560' : '#3c4466';   // 上の面
-    ctx.strokeStyle = c.rare ? '#ffd34e' : '#8fa0d0';
+    ctx.fillStyle = c.rare ? '#4a3560' : '#2b3150';    // 上の面
+    ctx.strokeStyle = accent;
     ctx.lineWidth = 3;
     roundRectPath(ctx, r.x, r.y, r.w, r.h, 14);
     ctx.fill();
     ctx.stroke();
+
+    // 番号（キーの 1〜3）
     ctx.fillStyle = '#fff';
     ctx.font = 'bold 14px sans-serif';
-    ctx.fillText(`${i + 1}`, r.x + 18, r.y + 18);
-    ctx.font = 'bold 19px sans-serif';
-    ctx.fillText(c.name, r.x + r.w / 2, r.y + 52);
-    ctx.font = '14px sans-serif';
-    wrapText(ctx, c.desc, r.x + r.w / 2, r.y + 90, r.w - 28, 19);
-    if (c.rare) {
-      ctx.fillStyle = '#ffd34e';
+    ctx.textAlign = 'left';
+    ctx.fillText(`${i + 1}`, r.x + 12, r.y + 14);
+    ctx.textAlign = 'center';
+
+    if (!r.compact) {
+      // 広い画面: アイコン → 強化名（大きく）→ 効果 → 今のレベル
+      drawUpgradeIcon(ctx, c.id, r.x + r.w / 2, r.y + 52, 26);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 19px sans-serif';
+      ctx.fillText(c.name, r.x + r.w / 2, r.y + 100);
+      ctx.font = '14px sans-serif';
+      wrapText(ctx, c.desc, r.x + r.w / 2, r.y + 124, r.w - 28, 18);
+      ctx.fillStyle = accent;
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText(lvl.text, r.x + r.w / 2, r.y + r.h - 20);
+    } else {
+      // 狭い画面: アイコン（左）→ 強化名 → 効果 → 今のレベル
+      drawUpgradeIcon(ctx, c.id, r.x + 52, r.y + r.h / 2, 24);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText(c.name, r.x + 88, r.y + 24);
+      ctx.font = '13px sans-serif';
+      wrapText(ctx, c.desc, r.x + 88, r.y + 46, r.w - 100, 16);
+      ctx.fillStyle = accent;
       ctx.font = 'bold 12px sans-serif';
-      ctx.fillText('★ レア', r.x + r.w / 2, r.y + r.h - 18);
+      ctx.fillText(lvl.text, r.x + 88, r.y + r.h - 18);
+      ctx.textAlign = 'center';
     }
   });
   ctx.restore();

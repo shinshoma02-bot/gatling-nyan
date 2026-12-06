@@ -188,6 +188,76 @@ function text(ctx, s, x, y, font, color = '#fff', align = 'left') {
 }
 
 // HUD: 時間・体力・ガトリングのゲージ（左上）、スコア・レベル（右上）、サブ武器・ボスの体力（画面の下と上）
+// 縁取りつきの文字（黒い縁の上に白い文字。明るい背景でも読みやすい）
+function outlinedText(ctx, s, x, y, font, color, align) {
+  ctx.save();
+  ctx.font = font;
+  ctx.textAlign = align || 'left';
+  ctx.textBaseline = 'top';
+  ctx.shadowBlur = 0;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#0b0a1a';
+  ctx.strokeText(s, x, y);
+  ctx.fillStyle = color || '#fff';
+  ctx.fillText(s, x, y);
+  ctx.restore();
+}
+
+// 肉球のアイコン（体力の印）。cx, cy が中心、s は大きさの目安
+function drawPawIcon(ctx, cx, cy, s, color) {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + s * 0.18, s * 0.42, s * 0.36, 0, 0, Math.PI * 2);
+  ctx.fill();
+  for (const [dx, dy] of [[-0.42, -0.2], [-0.14, -0.42], [0.14, -0.42], [0.42, -0.2]]) {
+    ctx.beginPath();
+    ctx.ellipse(cx + dx * s, cy + dy * s, s * 0.14, s * 0.18, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// 弾帯（バレットベルト）風の熱ゲージ。1つ1つの弾が、回転（熱）に合わせて黄色→赤に変わる
+function drawHeatBelt(ctx, x, y, w, h, ratio, overheated) {
+  const N = 16;
+  const gap = 2;
+  const segW = (w - gap * (N - 1)) / N;
+  // 下地（鋼色の帯）
+  ctx.fillStyle = 'rgba(20,22,36,0.7)';
+  ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+  const lit = ratio * N;
+  for (let i = 0; i < N; i++) {
+    const sx = x + i * (segW + gap);
+    const fill = Math.min(1, Math.max(0, lit - i));   // 0〜1: この弾がどれくらい点いているか
+    // 空の弾（鋼色の薬莢の形）
+    ctx.fillStyle = '#4a5270';
+    ctx.fillRect(sx, y, segW, h);
+    if (fill > 0) {
+      // 熱の色: 0 = 黄 → 1 = 赤
+      const t = overheated ? 1 : Math.min(1, ratio);
+      const c = mixColor('#f2c14e', '#e05050', t);
+      ctx.fillStyle = c;
+      ctx.fillRect(sx, y + h * (1 - fill), segW, h * fill);
+      // 弾先の光（上の細い線）
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.fillRect(sx, y, segW, 2);
+    }
+  }
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x, y, w, h);
+}
+
+// 2つの色を t（0〜1）で混ぜる
+function mixColor(a, b, t) {
+  const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+  const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+  const m = pa.map((v, i) => Math.round(v + (pb[i] - v) * t));
+  return `rgb(${m[0]},${m[1]},${m[2]})`;
+}
+
 function drawHud(ctx, game, w, h) {
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.7)';
@@ -197,7 +267,7 @@ function drawHud(ctx, game, w, h) {
   const left = Math.max(0, Math.ceil(CONFIG.timeLimit - game.time));
   const mm = String(Math.floor(left / 60)).padStart(2, '0');
   const ss = String(left % 60).padStart(2, '0');
-  text(ctx, `${mm}:${ss}`, 16, 12, 'bold 22px sans-serif');
+  outlinedText(ctx, `${mm}:${ss}`, 16, 12, 'bold 22px sans-serif');
 
   // 体力バー
   const p = game.player;
@@ -206,37 +276,37 @@ function drawHud(ctx, game, w, h) {
   const bx = 16;
   const by = 46;
   ctx.shadowBlur = 0;
+  // 肉球アイコン（体力が少ないと赤くなる）
+  const low = p.hp <= p.maxHp * 0.3;
+  const pawC = bx + 11;
+  const barX = bx + 26;
+  const barW = bw - 26;
+  drawPawIcon(ctx, pawC, by + bh / 2, 22, low ? '#e05050' : '#ffb3d1');
   ctx.fillStyle = 'rgba(0,0,0,0.5)';
-  ctx.fillRect(bx, by, bw, bh);
-  ctx.fillStyle = p.hp > p.maxHp * 0.3 ? '#6fd36f' : '#e05050';
-  ctx.fillRect(bx, by, bw * Math.min(1, Math.max(0, p.hp) / p.maxHp), bh);
+  ctx.fillRect(barX, by, barW, bh);
+  ctx.fillStyle = low ? '#e05050' : '#6fd36f';
+  ctx.fillRect(barX, by, barW * Math.min(1, Math.max(0, p.hp) / p.maxHp), bh);
   ctx.strokeStyle = '#fff';
   ctx.lineWidth = 1.5;
-  ctx.strokeRect(bx, by, bw, bh);
-  text(ctx, `HP ${Math.ceil(Math.max(0, p.hp))} / ${p.maxHp}`, bx, by + bh + 3, '12px sans-serif');
+  ctx.strokeRect(barX, by, barW, bh);
+  text(ctx, `HP ${Math.ceil(Math.max(0, p.hp))} / ${p.maxHp}`, barX, by + bh + 3, '12px sans-serif');
 
-  // ガトリングの回転ゲージ
+  // ガトリングの熱ゲージ（弾帯）
   const g = p.gatling;
   const gy = by + bh + 26;
-  ctx.fillStyle = 'rgba(0,0,0,0.5)';
-  ctx.fillRect(bx, gy, bw, bh);
   if (g.overheated) {
-    ctx.fillStyle = '#e05050';
-    ctx.fillRect(bx, gy, bw * (g.overheatLeft / g.overheatLength()), bh);
+    drawHeatBelt(ctx, bx, gy, bw, bh, g.overheatLeft / g.overheatLength(), true);
     text(ctx, `オーバーヒート 残り ${g.overheatLeft.toFixed(1)} 秒`, bx, gy + bh + 3, '12px sans-serif');
   } else {
-    ctx.fillStyle = '#f2c14e';
-    ctx.fillRect(bx, gy, bw * g.spin, bh);
+    drawHeatBelt(ctx, bx, gy, bw, bh, g.spin, false);
     const r = g.firing || g.spin > 0 ? g.rate().toFixed(1) : '0.0';
     text(ctx, `連射 ${r} 発/秒`, bx, gy + bh + 3, '12px sans-serif');
   }
-  ctx.strokeStyle = '#fff';
-  ctx.strokeRect(bx, gy, bw, bh);
 
   // 右上: スコア・撃破数・レベル
   const rx = w - 16;
-  text(ctx, `スコア ${game.score()}`, rx, 12, 'bold 20px sans-serif', '#fff', 'right');
-  text(ctx, `撃破 ${game.enemies.kills}　Lv ${game.level}`, rx, 40, '13px sans-serif', '#fff', 'right');
+  outlinedText(ctx, `スコア ${game.score()}`, rx, 12, 'bold 20px sans-serif', '#fff', 'right');
+  outlinedText(ctx, `撃破 ${game.enemies.kills}　Lv ${game.level}`, rx, 40, 'bold 13px sans-serif', '#fff', 'right');
   const xw = 160;
   const xy = 62;
   ctx.fillStyle = 'rgba(0,0,0,0.5)';
