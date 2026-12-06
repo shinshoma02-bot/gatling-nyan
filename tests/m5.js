@@ -233,6 +233,11 @@ function check(name, ok, detail = '') {
   await page.evaluate(() => { game.frozen = true; game.screen = 'title'; game.titleT = 0.3; game.simulate(0.001); });
   await page.waitForTimeout(80);
   await page.screenshot({ path: path.join(outDir, 'm5-title-running.png') });
+  // 走り始め（右奥・小さい）
+  await page.evaluate(() => { game.frozen = true; game.screen = 'title'; game.titleT = 0.15; game.simulate(0.001); });
+  await page.waitForTimeout(80);
+  await page.screenshot({ path: path.join(outDir, 'm5-title-run-start.png') });
+  await page.evaluate(() => { game.frozen = false; });
   await page.evaluate(() => { game.frozen = false; });
 
   const titleAgain = await page.evaluate(() => { game.titleT = 5; doAction('title'); return { t: game.titleT, screen: game.screen }; });

@@ -699,7 +699,7 @@ const Sound = {
   play(name) {
     switch (name) {
       // タイトルの登場（走り・撃ち出し・飛翔・着地）
-      case 'titleWind': this.noise(0.9, 0.03, 'bandpass', 700, 2200); break;          // 風切り
+      case 'titleWind': this.noise(CONFIG.title.runSec, 0.03, 'bandpass', 700, 2200); break; // 風切り（走る長さに合わせる）
       case 'titleStep': this.noise(0.05, 0.035, 'lowpass', 420); break;              // 足音（軽く）
       case 'titleShot':                                                              // ガトリングの発射（短い衝撃）
         this.noise(0.1, 0.07, 'highpass', 1600, 400);
