@@ -182,6 +182,18 @@ const CONFIG = {
   // ハイスコアの保存先（localStorage のキー）
   storageKey: 'gatling-nyan.hiscore',
 
+  // タイトル画面の演出（キービジュアルの銃口から、テロップが飛び出す）
+  title: {
+    keyMuzzle: { x: 120, y: 493 },  // キービジュアルの銃口（フラッシュの明るい芯の重心を実測。960×960の絵の中）
+    launchSec: 0.35,                 // 表示してからテロップが飛び出すまでの時間
+    flySec: 0.7,                     // 銃口から中央へ飛ぶ時間
+    shakeAmp: 6,                     // 着地の揺れの大きさ（px）
+    shakeSec: 0.5,                   // 揺れる時間
+    pulseAmp: 0.012,                 // 収まった後のテロップの脈打ち（大きさの割合）
+    pulseSec: 2.4,                   // 脈打つ周期
+    sparkEverySec: 2.2,              // 小さなフラッシュと薬莢が出る間隔
+  },
+
   // スタンプ作者ページ（導線）
   lineUrl: 'https://store.line.me/stickershop/author/1717696/ja',
 };

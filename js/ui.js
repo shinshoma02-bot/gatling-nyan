@@ -302,26 +302,136 @@ function buttonLayout(w, h, labels, y0) {
 }
 
 // タイトル画面
+// 画像: キービジュアル（撃っている猫）とテロップ。テロップは銃口から飛び出し、収まった後も少し生きて動く
+const TITLE_IMAGES = {
+  key: loadImage('assets/title-keyvisual.png'),   // 960×960。左向き・反転しない
+  telop: loadImage('assets/title-telop.png'),     // 1600×640
+};
+const TITLE_TELOP_RATIO = 640 / 1600;
+
+// 画面の配置（テロップ・キービジュアル・文字・ボタン）。画面の大きさから計算する
+function titleLayout(w, h) {
+  const tw = Math.min(w * 0.9, 560, h * 0.5);
+  const th = tw * TITLE_TELOP_RATIO;
+  const telopTop = h * 0.04;
+  const telopBottom = telopTop + th;
+  const K = Math.min(w * 0.92, h * 0.44);      // キービジュアルの一辺（px）
+  const ks = K / 960;
+  const contentTop = telopBottom + 52;         // 猫の頭が、テロップと文字の下からこれだけ空く
+  const kvY = contentTop - 233 * ks;           // 絵の中の 233 が猫の頭の上端
+  const kvX = (w - K) / 2;
+  return {
+    telop: { cx: w / 2, cy: telopTop + th / 2, w: tw, h: th },
+    kv: { x: kvX, y: kvY, size: K, k: ks },
+    muzzle: { x: kvX + CONFIG.title.keyMuzzle.x * ks, y: kvY + CONFIG.title.keyMuzzle.y * ks },
+    subY: telopBottom + 8,
+    hiscoreY: telopBottom + 26,
+    buttonsY: kvY + 726 * ks + 14,             // 猫の足元の下
+  };
+}
+
+// 着地の揺れ（画面全体を少し揺らす）
+function titleShake(s) {
+  const T = CONFIG.title;
+  if (s < 0 || s > T.shakeSec) return { x: 0, y: 0 };
+  const a = T.shakeAmp * Math.exp(-s * 8);
+  return { x: a * Math.sin(s * 70), y: a * 0.6 * Math.cos(s * 55) };
+}
+
+function easeOutBack(p) {
+  const c = 1.4;
+  return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2);
+}
+
 function drawTitle(ctx, game, w, h) {
+  const T = CONFIG.title;
+  const t = game.titleT || 0;
+  const L = titleLayout(w, h);
+  const M = L.muzzle;
+  const launch = T.launchSec;
+  const land = launch + T.flySec;
+
   ctx.save();
   ctx.fillStyle = '#07060d';
   ctx.fillRect(0, 0, w, h);
-  // 猫（通常の絵を大きめに）
-  ctx.translate(w / 2, h * 0.3);
-  ctx.scale(2, 2);
-  game.titleCat.draw(ctx);
-  ctx.restore();
 
-  text(ctx, 'ガトリングにゃん', w / 2, h * 0.5 - 10, 'bold 34px sans-serif', '#ffd34e', 'center');
-  text(ctx, 'ガトリングを担いだマンチカンの2Dサバイバル', w / 2, h * 0.5 + 34, '14px sans-serif', '#ddd', 'center');
-  text(ctx, `ハイスコア ${game.hiscore}`, w / 2, h * 0.5 + 60, '14px sans-serif', '#fff', 'center');
+  // 揺れ（着地のとき）は絵とテロップだけに効かせる（ボタンは動かさない）
+  const sh = titleShake(t - land);
+  ctx.save();
+  ctx.translate(sh.x, sh.y);
 
+  // キービジュアル（最初にふわっと出る）
+  ctx.globalAlpha = Math.min(1, t / 0.3);
+  ctx.drawImage(TITLE_IMAGES.key, L.kv.x, L.kv.y, L.kv.size, L.kv.size);
+  ctx.globalAlpha = 1;
+
+  // 飛び出すとき: 銃口の光（テロップと一緒に広がって消える）
+  const lt = t - launch;
+  if (lt >= 0 && lt < 0.25) {
+    const a = 1 - lt / 0.25;
+    const r = 70 * L.kv.k * (0.6 + lt * 4);
+    const g = ctx.createRadialGradient(M.x, M.y, 0, M.x, M.y, r);
+    g.addColorStop(0, `rgba(255,255,230,${a.toFixed(3)})`);
+    g.addColorStop(0.4, `rgba(255,190,60,${(a * 0.7).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(255,120,30,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(M.x, M.y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // テロップ: 銃口で小さく → 勢いよく飛び出して大きく → 中央で収まる → ごく小さく脈打つ
+  if (lt >= 0) {
+    const p = Math.min(1, lt / T.flySec);
+    const e = 1 - Math.pow(1 - p, 3);                  // 位置はだんだん減速
+    const x = M.x + (L.telop.cx - M.x) * e;
+    const y = M.y + (L.telop.cy - M.y) * e;
+    let scale = 0.1 + 0.9 * Math.min(1, Math.max(0, easeOutBack(p)));
+    if (p >= 1) scale *= 1 + T.pulseAmp * Math.sin(Math.PI * 2 * (t - land) / T.pulseSec);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, p * 4);
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.drawImage(TITLE_IMAGES.telop, -L.telop.w / 2, -L.telop.h / 2, L.telop.w, L.telop.h);
+    ctx.restore();
+  }
+
+  // 収まった後の小さな演出: 一定間隔で、小さなフラッシュと薬莢が銃口から出る
+  const st = t - land - 0.6;
+  if (st >= 0) {
+    const u = st % T.sparkEverySec;
+    if (u < 0.15) {
+      const a = 1 - u / 0.15;
+      ctx.fillStyle = `rgba(255,220,120,${(a * 0.9).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(M.x, M.y, 14 * L.kv.k * 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (u < 0.6) {
+      // 薬莢は上へはねてから落ちる（小さな楕円）
+      const a = Math.max(0, 1 - u / 0.6);
+      const sx = M.x + u * 90;
+      const sy = M.y - u * 80 + 240 * u * u;
+      ctx.fillStyle = `rgba(200,160,70,${a.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 4, 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();   // 揺れここまで
+
+  // 文字（テロップの下）
+  text(ctx, 'ガトリングを担いだマンチカンの2Dサバイバル', w / 2, L.subY, '14px sans-serif', '#ddd', 'center');
+  text(ctx, `ハイスコア ${game.hiscore}`, w / 2, L.hiscoreY, '14px sans-serif', '#fff', 'center');
+
+  // ボタン（猫の下）
   game.buttons = buttonLayout(w, h, [
     { label: 'はじめる', action: 'start', primary: true },
     { label: 'LINEスタンプ作者ページ（仮）', action: 'line' },
     { label: `音: ${Sound.enabled ? 'ON' : 'OFF'}`, action: 'sound' },
-  ], h * 0.5 + 100);
+  ], L.buttonsY);
   for (const b of game.buttons) drawButton(ctx, b);
+
   // 操作の説明（スマホの幅でも収まるように短く分けて書く）
   const help = [
     '【PC】移動: WASD・矢印キー',

@@ -14,6 +14,7 @@ const input = new Input(canvas);
 const game = {
   screen: 'title',   // 'title' | 'play' | 'over' | 'clear'
   frozen: false,     // テスト用。true の間は時間を進めず、描画だけ行う
+  titleT: 0,         // タイトル画面の演出の時間（秒）
   stage,
   input,
   hiscore: loadHiscore(),
@@ -110,6 +111,10 @@ newRun();
 game.screen = 'title';
 
 function update(dt) {
+  if (game.screen === 'title') {
+    game.titleT += dt;   // タイトル画面の演出の時間
+    return;
+  }
   if (game.screen !== 'play') return;
   if (game.levelUp) return; // 3択の間は時間を止める
   game.time += dt;
@@ -260,7 +265,7 @@ function render() {
 // 画面のボタン・3択をタップしたときの処理
 function doAction(action) {
   if (action === 'start') game.start();
-  else if (action === 'title') game.screen = 'title';
+  else if (action === 'title') { game.screen = 'title'; game.titleT = 0; }
   else if (action === 'line') window.open(CONFIG.lineUrl, '_blank', 'noopener');
   else if (action === 'sound') Sound.enabled = !Sound.enabled;
 }

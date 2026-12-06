@@ -104,6 +104,29 @@ function check(name, ok, detail = '') {
   await page.waitForTimeout(300);
   check('ハイスコアは再読み込み後も残る', (await page.evaluate(() => game.hiscore)) === clear.score, `hi=${await page.evaluate(() => game.hiscore)}`);
 
+  // ---- タイトル画面の配置: テロップ・猫・文字・ボタン・操作説明が重ならない（画面の大きさを変えて確かめる） ----
+  const layouts = await page.evaluate(() => [[390, 844], [1280, 720], [640, 720]].map(([w, h]) => {
+    const L = titleLayout(w, h);
+    const telopBottom = L.telop.cy + L.telop.h / 2;
+    const catHead = L.kv.y + 233 * L.kv.k;      // 猫の頭の上端
+    const catFoot = L.kv.y + 726 * L.kv.k;      // 猫の足元の下端
+    const buttonsEnd = L.buttonsY + 3 * 48 + 2 * 14;
+    return { w, h, ok: telopBottom < L.subY && L.hiscoreY + 18 < catHead && catFoot < L.buttonsY && buttonsEnd < h - 140 };
+  }));
+  check('タイトル画面の配置が重ならない（スマホ・PC）', layouts.every((l) => l.ok), JSON.stringify(layouts));
+
+  // ---- タイトル画面の演出: 飛び出した後、テロップは中央に収まり、そのまま動き続ける ----
+  const anim = await page.evaluate(() => {
+    game.screen = 'title'; game.titleT = 0;
+    game.simulate(0.2);
+    const early = game.titleT;
+    game.simulate(3);
+    return { t: game.titleT, early, screen: game.screen };
+  });
+  check('タイトル画面の時間が進む（演出の土台）', anim.screen === 'title' && anim.t > anim.early + 2.9, JSON.stringify(anim));
+  await page.waitForTimeout(50);
+  await page.screenshot({ path: path.join(outDir, 'm5-title-settled.png') });   // テロップが収まった後
+
   check('起動・操作でエラーなし', errors.length === 0, errors.join(' | '));
   await browser.close();
   console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILED`);
