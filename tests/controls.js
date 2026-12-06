@@ -84,7 +84,7 @@ const SETUP = () => {
   await pc.keyboard.up('Space');
   await pc.evaluate(() => game.simulate(0.05));
   const st2 = await pc.evaluate(() => game.player.state());
-  check('射撃中は絵が firing、離すと normal', st1 === 'firing' && st2 === 'normal', `${st1}/${st2}`);
+  check('射撃中は絵が firing、離すと止まっている絵（base）', st1 === 'firing' && st2 === 'base', `${st1}/${st2}`);
 
   // タイトル画面の説明文（スクリーンショット用）
   await pc.evaluate(() => { game.screen = 'title'; game.simulate(0.01); });

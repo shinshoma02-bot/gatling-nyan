@@ -20,16 +20,21 @@ const CONFIG = {
     standardSpeed: 180,    // 標準の移動速度（px/s）
     legMultiplier: 0.8,    // 短足: 標準の0.8倍
     magnetRange: 40,       // おやつを引き寄せる距離（基本）
-    // 絵（assets/player-*.png・480×480・左向きが正）。当たり判定は radius のまま
+    // 絵（assets/。すべて 480×480・左向きが正）。当たり判定は radius のまま
     sprite: {
       imageSize: 480,
-      size: 120,                              // 描く大きさ（px）。横幅はおよそ110px
-      anchor: { x: 240, y: 330 },             // 絵の中の基準点（体の中心あたり）。player.x,y をここに合わせる
-      // 銃口の位置（絵の中の座標）。状態ごとに違う
+      size: 128,                 // 立ち絵の描く大きさ（px）。横幅はおよそ110px
+      footOffset: 106,           // 足元（feet）を、体の中心（player.x, player.y）からどれだけ下に置くか（絵の単位）
+      feet: { x: 244, y: 436 },  // 立ち・射撃・オーバーヒート絵の足元の位置（絵の中）
+      walkScale: 0.70,           // 歩行コマは元の絵が約1.4倍大きいので、立ち絵と同じ大きさに縮める
+      walkFeet: { x: 240, y: 433 },
+      walkFrames: 8,             // 歩行コマの数（walk-1.png 〜 walk-8.png）
+      walkFps: 11,               // 移動中のコマ送り（毎秒）
+      // 銃口の位置（絵の中の座標）。毛玉はここから出る。射撃中の絵の銃口で撃つ
       muzzle: {
-        normal:   { x: 18, y: 374 },
-        firing:   { x: 40, y: 350 },          // 射撃中の絵は銃が写っていないので仮（口元の煙の付け根）
-        overheat: { x: 36, y: 415 },
+        normal:   { x: 44, y: 361 },
+        firing:   { x: 145, y: 340 },
+        overheat: { x: 84, y: 358 },
       },
     },
   },
