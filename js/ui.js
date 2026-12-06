@@ -311,6 +311,8 @@ const TITLE_IMAGES = {
   flash: [1, 2, 3, 4, 5, 6].map((i) => loadImage(`assets/flash-${i}.png`)),  // 640×640・中心 (320,320)
   smoke: [1, 2, 3, 4].map((i) => loadImage(`assets/smoke-${i}.png`)),        // 480×480・中心 (240,240)
   shell: loadImage('assets/shell-1.png'),         // 160×160・薬莢
+  run: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => loadImage(`assets/run-${i}.png`)),  // 960×960・走り（左向き）
+  stop: loadImage('assets/run-stop.png'),         // 急停止（前のめり・土煙つき）
 };
 const TITLE_TELOP_RATIO = 640 / 1600;
 
@@ -363,6 +365,31 @@ function catPose(t) {
     if (step < seq.length) return { idx: seq[step], flashIdx: flashAt(u), burst: u };
   }
   return { idx: 0, flashIdx: -1 };
+}
+
+// 登場の前半: 右奥から走って来て、定位置の手前で止まる。打ち出し前（launchSec より前）だけ使う
+// 戻り値: 描く絵・中心の位置・大きさ（定位置の猫と同じ基準。走りの絵の接地線を猫の接地線に合わせる）
+function runPose(t, L) {
+  const T = CONFIG.title;
+  const C = { x: L.kv.x + L.kv.size / 2, y: L.kv.y + L.kv.size / 2 };
+  const K = L.kv.size;
+  const feetShift = (T.catFeetY - T.runFeetY) * L.kv.k;   // 走りの絵の足元を、猫の定位置の足元（絵の y=726）に合わせる（上へずらす）
+  if (t < T.runSec) {
+    const p = Math.min(1, t / T.runSec);
+    const S = { x: C.x + K * T.runFromX, y: C.y + K * T.runFromY };
+    const scale = T.runStartScale + (1 - T.runStartScale) * Math.pow(p, 1.3);   // 手前へ来るほど大きく
+    return {
+      img: TITLE_IMAGES.run[Math.floor(t * T.runFps) % TITLE_IMAGES.run.length],
+      x: S.x + (C.x - S.x) * p,
+      y: S.y + (C.y - S.y) * p,
+      scale,
+      dy: feetShift * scale,
+    };
+  }
+  if (t < T.runSec + T.stopSec) {
+    return { img: TITLE_IMAGES.stop, x: C.x, y: C.y, scale: 1, dy: feetShift };
+  }
+  return null;
 }
 
 // 着地の揺れ（画面全体を少し揺らす）
@@ -426,11 +453,18 @@ function drawTitle(ctx, game, w, h) {
   ctx.save();
   ctx.translate(sh.x, sh.y);
 
-  // 猫（発射アニメのコマ。最初にふわっと出る）
+  // 猫: 打ち出しの前は、右奥から走って来て止まる。打ち出し後は、発射アニメのコマ
+  const run = t < launch ? runPose(t, L) : null;
   const pose = catPose(t);
-  ctx.globalAlpha = Math.min(1, t / 0.3);
-  ctx.drawImage(TITLE_IMAGES.cat[pose.idx], L.kv.x, L.kv.y, L.kv.size, L.kv.size);
-  ctx.globalAlpha = 1;
+  if (run) {
+    const sz = L.kv.size * run.scale;
+    ctx.globalAlpha = Math.min(1, t / 0.15);
+    drawCentered(ctx, run.img, run.x, run.y + run.dy, sz, sz);
+    ctx.globalAlpha = 1;
+  } else {
+    ctx.globalAlpha = 1;
+    ctx.drawImage(TITLE_IMAGES.cat[pose.idx], L.kv.x, L.kv.y, L.kv.size, L.kv.size);
+  }
 
   // 硝煙: 飛んでいる間、銃口から出て後ろに残る（テロップより先に描く）。出た時のコマの銃口から
   for (let k = 0; ; k++) {

@@ -197,7 +197,17 @@ const CONFIG = {
     catShakeSec: 0.07,               // 連射中の 3・4 を入れ替える間隔
     catFireSec: 0.06,                // 発射の瞬間（2）の長さ
     catBurstStepSec: 0.07,           // 待機中の短い連射で、コマを送る間隔（2→3→4→5→6→1）
-    launchSec: 0.35,                 // 表示してからテロップが飛び出すまでの時間
+    // 登場シークエンス: 走って来る(runSec) → 止まる(stopSec) → 撃ち出す準備(readySec) → 打ち出し（launchSec）
+    runSec: 0.7,                     // 右奥から定位置へ走る時間
+    stopSec: 0.25,                   // 急停止（run-stop）の時間
+    readySec: 0.05,                  // 止まってから撃ち出すまでの間
+    runFps: 14,                      // 走りのコマ送り（毎秒）
+    runStartScale: 0.35,             // 走り始めの大きさ（最終の何倍か）
+    runFromX: 0.45,                  // 走り始めの位置: 定位置から、絵の幅の何割ぶん右へ
+    runFromY: -0.4,                  // 走り始めの位置: 定位置から、絵の一辺の何割ぶん上（奥）へ
+    runFeetY: 745,                   // 走り・止まりの絵の接地線（絵の中の y）
+    catFeetY: 726,                   // 猫の発射アニメの接地線（絵の中の y）。止まりとの差を合わせる
+    launchSec: 1.0,                  // 表示してからテロップが飛び出すまで（= runSec + stopSec + readySec）
     flySec: 0.8,                     // 銃口から奥→手前→中央へ飛ぶ時間
     flashFrameSec: 0.06,             // 銃口フラッシュ（flash-1〜6）の1コマの時間
     smokeEverySec: 0.12,             // 硝煙を出す間隔（飛んでいる間）

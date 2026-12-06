@@ -173,6 +173,31 @@ function check(name, ok, detail = '') {
   check('猫: 待機中の短い連射は 2→3→4→5→6→1 の順', cat.idle.includes('1>2>3>4>5>0'), cat.idle);
   check('猫: テロップは発射の瞬間の銃口（2）から打ち出す', cat.launchFromFrame2, '');
 
+  // ---- 登場の前半: 右奥から走って来て（小さい→大きく）、定位置の手前で止まり、そのあと撃ち出す ----
+  const run = await page.evaluate(() => {
+    const T = CONFIG.title;
+    const L = titleLayout(390, 844);
+    const C = { x: L.kv.x + L.kv.size / 2, y: L.kv.y + L.kv.size / 2 };
+    const a = runPose(0, L);
+    const b = runPose(T.runSec - 1e-6, L);
+    const st = runPose(T.runSec + 0.1, L);
+    return {
+      startX: a.x, startScale: a.scale, startRight: a.x > C.x && a.y < C.y,
+      endScale: b.scale, endAtHome: Math.abs(b.x - C.x) < 1 && Math.abs(b.y - C.y) < 1,
+      stopImg: st.img === TITLE_IMAGES.stop, after: runPose(T.runSec + T.stopSec + 0.01, L),
+      sumOk: Math.abs(T.launchSec - (T.runSec + T.stopSec + T.readySec)) < 1e-9,
+      teloOk: T.launchSec >= T.runSec + T.stopSec,
+    };
+  });
+  check('走り: 右奥の小さい所から始まる', run.startRight && run.startScale < 0.4, JSON.stringify(run));
+  check('走り: 手前へ来て定位置（大きさ1）に近づく', run.endAtHome && Math.abs(run.endScale - 1) < 0.02, JSON.stringify(run));
+  check('走りの後: 急停止の絵を挟み、その後は撃ち出し（テロップは撃ち出すまで出ない）', run.stopImg && run.after === null && run.sumOk && run.teloOk, JSON.stringify(run));
+  // 走っている途中の1枚
+  await page.evaluate(() => { game.frozen = true; game.screen = 'title'; game.titleT = 0.3; game.simulate(0.001); });
+  await page.waitForTimeout(80);
+  await page.screenshot({ path: path.join(outDir, 'm5-title-running.png') });
+  await page.evaluate(() => { game.frozen = false; });
+
   const titleAgain = await page.evaluate(() => { game.titleT = 5; doAction('title'); return { t: game.titleT, screen: game.screen }; });
   check('タイトルに戻ると登場アニメを最初から再生する', titleAgain.t === 0 && titleAgain.screen === 'title', JSON.stringify(titleAgain));
 
