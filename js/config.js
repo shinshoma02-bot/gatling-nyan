@@ -228,6 +228,12 @@ const CONFIG = {
     sparkEverySec: 2.2,              // 小さなフラッシュと薬莢が出る間隔
   },
 
+  // 画面の見た目（ボタン・3択）。トンマナ: 押せそうな厚み・押した時に沈む・コミカルに
+  ui: {
+    btnDepth: 6,                     // ボタンの下の厚み（px）。押すと、この厚みぶん沈む
+    pressMs: 120,                    // 押した反応の長さ（ms）。3択は、この後に選ぶ
+  },
+
   // スタンプ作者ページ（導線）
   lineUrl: 'https://store.line.me/stickershop/author/1717696/ja',
 };

@@ -266,11 +266,23 @@ function render() {
 
 // 画面のボタン・3択をタップしたときの処理
 function doAction(action) {
+  // 押した反応（ボタンが沈む）。音は、動作のあと（音をOFFにしたときは鳴らない）
+  const b = game.buttons.find((r) => r.action === action);
+  if (b) b.pressedAt = performance.now();
   if (action === 'start') game.start();
   else if (action === 'title') { game.screen = 'title'; game.titleT = 0; }
   else if (action === 'line') window.open(CONFIG.lineUrl, '_blank', 'noopener');
   else if (action === 'sound') Sound.enabled = !Sound.enabled;
+  Sound.play('click');
 }
+
+// 3択を選ぶ: 押した反応のあと（pressMs）に選ぶ。二重に押しても1回だけ
+game.pressUpgrade = function (i) {
+  if (!this.levelUp || this.levelUp.pressAt || !this.levelUp.choices[i]) return;
+  this.levelUp.pressI = i;
+  this.levelUp.pressAt = performance.now();
+  Sound.play('click');
+};
 
 canvas.addEventListener('pointerdown', (e) => {
   Sound.ensure();
@@ -278,7 +290,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const y = e.clientY;
   if (game.levelUp) {
     const i = levelUpHit(game, x, y);
-    if (i >= 0) game.chooseUpgrade(i);
+    if (i >= 0) game.pressUpgrade(i);
     return;
   }
   if (game.screen !== 'play') {
@@ -292,7 +304,7 @@ window.addEventListener('keydown', (e) => {
   Sound.ensure();
   if (game.levelUp) {
     const n = { Digit1: 0, Digit2: 1, Digit3: 2 }[e.code];
-    if (n !== undefined) game.chooseUpgrade(n);
+    if (n !== undefined) game.pressUpgrade(n);
     return;
   }
   if (game.screen === 'title' && (e.code === 'Enter' || e.code === 'Space')) doAction('start');
@@ -305,6 +317,10 @@ function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   if (!game.frozen) game.simulate(dt * CONFIG.timeScale);
+  // 3択の押した反応が終わったら、選ぶ
+  if (game.levelUp && game.levelUp.pressAt && performance.now() - game.levelUp.pressAt >= CONFIG.ui.pressMs) {
+    game.chooseUpgrade(game.levelUp.pressI);
+  }
   render();
   requestAnimationFrame(frame);
 }

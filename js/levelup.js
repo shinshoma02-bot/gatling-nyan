@@ -106,9 +106,16 @@ function drawLevelUp(ctx, game, w, h) {
 
   const rects = levelUpCards(w, h, choices.length);
   game.levelUp.rects = rects;
+  const d = CONFIG.ui.btnDepth;
   choices.forEach((c, i) => {
-    const r = rects[i];
-    ctx.fillStyle = c.rare ? '#4a3560' : '#2b2f45';
+    const r0 = rects[i];
+    // ボタンと同じ立体: 下に厚み（縁）。選んだ時は上の面が沈む（ボタンと同じ押し感）
+    const sink = d * (game.levelUp.pressI === i ? pressAmount(game.levelUp.pressAt) : 0);
+    const r = { x: r0.x, y: r0.y + sink, w: r0.w, h: r0.h };
+    ctx.fillStyle = c.rare ? '#6b4a8c' : '#232943';   // 厚み（縁）
+    roundRectPath(ctx, r0.x, r0.y + d, r0.w, r0.h, 14);
+    ctx.fill();
+    ctx.fillStyle = c.rare ? '#4a3560' : '#3c4466';   // 上の面
     ctx.strokeStyle = c.rare ? '#ffd34e' : '#8fa0d0';
     ctx.lineWidth = 3;
     roundRectPath(ctx, r.x, r.y, r.w, r.h, 14);

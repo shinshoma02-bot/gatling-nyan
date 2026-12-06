@@ -276,20 +276,50 @@ function drawHud(ctx, game, w, h) {
 }
 
 // ボタン: 画面座標の矩形。押せる範囲を返すために rect を保存する
+// 押せそうな見た目の色（トンマナ: 主ボタンは、キーカラーの黄色。他は鋼色）
+const BTN_COLORS = {
+  primary: { top: '#ffd34e', lip: '#b9770e', text: '#2a1600', stroke: '#fff6d0' },
+  normal: { top: '#3c4466', lip: '#232943', text: '#ffffff', stroke: '#07080f' },
+};
+const BTN_FONT = 'bold 18px "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", sans-serif';
+
+// 押した直後の沈み具合: 1（いちばん沈む）→ 0（元の高さ）。押してから pressMs で0になる
+function pressAmount(pressedAt) {
+  if (!pressedAt) return 0;
+  const k = 1 - (performance.now() - pressedAt) / CONFIG.ui.pressMs;
+  return Math.max(0, Math.min(1, k));
+}
+
+// 立体のボタン: 下に厚み（縁）があり、押すと上の面が縁の上まで沈む。文字は縁取りして読みやすく
 function drawButton(ctx, b) {
+  const c = b.primary ? BTN_COLORS.primary : BTN_COLORS.normal;
+  const d = CONFIG.ui.btnDepth;
+  const sink = d * pressAmount(b.pressedAt);
   ctx.save();
-  ctx.fillStyle = b.primary ? '#f2a03c' : '#2b2f45';
+  // 厚み（縁）: 上の面の下に、いつも見えている
+  ctx.fillStyle = c.lip;
+  ctx.beginPath();
+  ctx.roundRect(b.x, b.y + d, b.w, b.h, 12);
+  ctx.fill();
+  // 上の面: 押すと沈む
+  const y = b.y + sink;
+  ctx.fillStyle = c.top;
   ctx.strokeStyle = '#fff';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(b.x, b.y, b.w, b.h, 12);
+  ctx.roundRect(b.x, y, b.w, b.h, 12);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = b.primary ? '#1b1020' : '#fff';
-  ctx.font = 'bold 18px sans-serif';
+  // 文字（縁取り）
+  ctx.font = BTN_FONT;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2);
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = c.stroke;
+  ctx.strokeText(b.label, b.x + b.w / 2, y + b.h / 2);
+  ctx.fillStyle = c.text;
+  ctx.fillText(b.label, b.x + b.w / 2, y + b.h / 2);
   ctx.restore();
 }
 
@@ -735,6 +765,7 @@ const Sound = {
         this.tone(1047, 0.4, 'triangle', 0.07, null, 0.45);
         break;
       case 'over': this.tone(330, 0.8, 'triangle', 0.07, 60); break;
+      case 'click': this.tone(760, 0.05, 'square', 0.04, 520); break;     // ボタンを押した音（音OFFなら鳴らない）
       default: break;
     }
   },

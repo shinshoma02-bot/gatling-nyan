@@ -73,6 +73,7 @@ function check(name, ok, detail = '') {
     return { x: r.x + r.w / 2, y: r.y + r.h / 2, id: game.levelUp.choices[1].id };
   });
   await page.mouse.click(card.x, card.y);
+  await page.waitForTimeout(200);   // 押した反応（沈む）のあとに選ばれる
   check('カードをタップで選べる', (await page.evaluate(() => !game.levelUp)), `choice=${card.id}`);
 
   // ---- ゲームオーバー: 体力0で終わり、ハイスコアが保存される ----
@@ -192,6 +193,32 @@ function check(name, ok, detail = '') {
   check('走り: 右奥の小さい所から始まる', run.startRight && run.startScale < 0.4, JSON.stringify(run));
   check('走り: 手前へ来て定位置（大きさ1）に近づく', run.endAtHome && Math.abs(run.endScale - 1) < 0.02, JSON.stringify(run));
   check('走りの後: 急停止の絵を挟み、その後は撃ち出し（テロップは撃ち出すまで出ない）', run.stopImg && run.after === null && run.sumOk && run.teloOk, JSON.stringify(run));
+  // ---- ボタン: 押すと沈む（押し感）。クリック音は音ONのときだけ ----
+  const pressTest = await page.evaluate(() => {
+    const b = game.buttons.find((x) => x.action === 'start');
+    b.pressedAt = performance.now();
+    const full = pressAmount(b.pressedAt);
+    b.pressedAt = performance.now() - 10000;
+    const gone = pressAmount(b.pressedAt);
+    b.pressedAt = 0;
+    // 音OFFのとき、クリック音は鳴らない（音ノードを作らない）
+    Sound.ensure();
+    Sound.enabled = false;
+    const ac = Sound.ac; let nodes = 0;
+    const co = ac.createOscillator.bind(ac);
+    ac.createOscillator = () => { nodes++; return co(); };
+    Sound.play('click');
+    ac.createOscillator = co;
+    Sound.enabled = true;
+    return { full, gone, nodes };
+  });
+  check("ボタンは押した直後に沈み、少しで元に戻る", pressTest.full === 1 && pressTest.gone === 0, JSON.stringify(pressTest));
+  check("音OFFの時は、クリック音を鳴らさない", pressTest.nodes === 0, `nodes=${pressTest.nodes}`);
+  await page.evaluate(() => { game.screen = 'title'; game.titleT = 3; game.buttons.find((x) => x.action === 'start').pressedAt = performance.now() + 5000; game.simulate(0.001); });
+  await page.waitForTimeout(80);
+  await page.screenshot({ path: path.join(outDir, 'm5-button-press.png') });   // 押した「はじめる」（沈んでいる）
+  await page.evaluate(() => { game.buttons.find((x) => x.action === 'start').pressedAt = 0; });
+
   // ---- 迫力の演出: 音（ON/OFF）・説明文が登場の後まで隠れる ----
   const fx = await page.evaluate(() => {
     const T = CONFIG.title;
