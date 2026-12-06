@@ -61,6 +61,51 @@ const SETUP = () => {
   await pc.mouse.up();
   check('マウス長押しの間は撃つ', mouseShots > 0, `shots=${mouseShots}`);
 
+  // ---- 手動ねらい（PC）: マウスの位置の方向を狙う。マウスを画面の外へ出すと自動ねらいに戻る ----
+  await pc.mouse.up();
+  await pc.evaluate(() => {
+    // マウスを画面の外へ出した状態にして、そこから始める
+    game.input.mouseAim = null;
+    game.enemies.list = [];
+    const p = game.player; p.x = 600; p.y = 900; p.gatling.spin = 0; p.gatling.overheated = false;
+    const l = new Rat(p.x - 250, p.y); l.speed = 0; l.hp = 1e9; game.enemies.list.push(l);   // 自動ねらいは左の敵
+    game.simulate(0.02);
+  });
+  const catScreen = await pc.evaluate(() => { const cam = cameraOrigin(); const p = game.player; return { sx: (p.x - cam.x) * viewScale, sy: (p.y - cam.y) * viewScale }; });
+  const aimNow = () => pc.evaluate(() => ({ aim: game.player.gatling.aim, manual: game.player.gatling.manual, face: game.player.faceRight }));
+  let a = await aimNow();
+  check('マウスを使っていないときは自動ねらい（左の敵）', !a.manual && Math.abs(Math.abs(a.aim) - Math.PI) < 0.02, `aim=${a.aim.toFixed(3)}`);
+
+  // マウスを右上へ動かす → 右上を狙い、右向きになる（敵は左なので、自動なら左向き）
+  await pc.mouse.move(catScreen.sx + 100, catScreen.sy - 100);
+  await pc.evaluate(() => game.simulate(0.05));
+  a = await aimNow();
+  check('マウスを右上に動かすと、その方向を狙う（手動）', a.manual && Math.abs(a.aim - (-Math.PI / 4)) < 0.02 && a.face === true, `aim=${a.aim.toFixed(3)} face=${a.face}`);
+
+  // 押している間、その方向へ弾が飛ぶ（弾の向きを確かめる）
+  await pc.evaluate(() => { game.bullets = []; });   // 前の射撃の弾は数えない
+  await pc.mouse.down();
+  await pc.evaluate(() => game.simulate(0.5));
+  await pc.mouse.up();
+  const dirs = await pc.evaluate(() => game.bullets.map((b) => Math.atan2(b.vy, b.vx)));
+  check('手動ねらいで狙った方向へ弾が飛ぶ', dirs.length > 0 && dirs.every((d) => Math.abs(d - (-Math.PI / 4)) < 0.02), `bullets=${dirs.length} dir=${dirs[0] ? dirs[0].toFixed(3) : '-'}`);
+
+  // スペースで撃つときも、狙いはマウスの位置（左上へ動かして確かめる）
+  await pc.mouse.move(catScreen.sx - 100, catScreen.sy - 100);
+  await pc.keyboard.down('Space');
+  await pc.evaluate(() => game.simulate(0.3));
+  await pc.keyboard.up('Space');
+  a = await aimNow();
+  check('スペースで撃つときも、狙いはマウスの位置', a.manual && Math.abs(a.aim - (-3 * Math.PI / 4)) < 0.02 && a.face === false, `aim=${a.aim.toFixed(3)} face=${a.face}`);
+
+  await pc.waitForTimeout(80);
+  await pc.screenshot({ path: path.join(outDir, 'manual-aim-pc.png') });   // 手動ねらい（左上）の場面
+
+  // マウスを画面の外へ出すと、手動ねらいをやめて自動ねらい（左の敵）に戻る
+  await pc.evaluate(() => { const c = document.getElementById('game'); c.dispatchEvent(new PointerEvent('pointerleave', { pointerId: 1, pointerType: 'mouse', bubbles: false })); game.simulate(0.05); });
+  a = await aimNow();
+  check('マウスを外すと自動ねらいに戻る（左の敵）', !a.manual && Math.abs(Math.abs(a.aim) - Math.PI) < 0.02 && a.face === false, `aim=${a.aim.toFixed(3)} manual=${a.manual}`);
+
   // 移動キーは射撃と無関係（移動しながら、撃たずに動ける）
   await pc.evaluate(() => { game.player.gatling.spin = 0; game.player.x = 600; game.player.y = 900; game.enemies.list.forEach((e) => { e.x = 1000; e.y = 300; }); });
   await pc.evaluate(() => game.enemies.list.forEach((e) => { e.x = 1000; e.y = 300; }));
@@ -120,8 +165,23 @@ const SETUP = () => {
   await touch('pointermove', 11, 350, 500);       // 指を動かしても移動にはならない
   const moved = await mob.evaluate(() => { game.simulate(0.3); return game.input.move(); });
   check('右半分で指を動かしても移動しない', moved.x === 0 && moved.y === 0);
+
+  // 手動ねらい（スマホ）: 右半分を押したまま指を動かすと、猫から見た指の方向を狙う
+  const fingerAim = await mob.evaluate(() => {
+    const cam = cameraOrigin(); const p = game.player;
+    const wx = cam.x + 350 / viewScale; const wy = cam.y + 500 / viewScale;
+    return { aim: p.gatling.aim, manual: p.gatling.manual, want: Math.atan2(wy - p.y, wx - p.x) };
+  });
+  check('指を動かすと、猫から指の方向を狙う（手動）', fingerAim.manual && Math.abs(fingerAim.aim - fingerAim.want) < 0.02, `aim=${fingerAim.aim.toFixed(3)} want=${fingerAim.want.toFixed(3)}`);
   await touch('pointerup', 11, 350, 500);
   check('右半分から指を離すと撃ち止める', (await mob.evaluate(() => game.input.fire())) === false);
+  const back = await mob.evaluate(() => {
+    game.enemies.list = []; const r = new Rat(game.player.x + 250, game.player.y); r.speed = 0; r.hp = 1e9; game.enemies.list.push(r);  // 前の射撃で敵が倒れているので出し直す
+    game.simulate(0.02);
+    const p = game.player; const n = game.enemies.nearest(p.x, p.y, CONFIG.gatling.range);
+    return { manual: p.gatling.manual, aim: p.gatling.aim, want: n ? Math.atan2(n.y - p.y, n.x - p.x) : null };
+  });
+  check('指を離すと自動ねらいに戻る（一番近い敵）', !back.manual && back.want !== null && Math.abs(back.aim - back.want) < 0.02, `manual=${back.manual}`);
 
   // 左半分で移動（撃たない）
   await mob.evaluate(() => { game.player.gatling.spin = 0; game.player.gatling.shots = 0; });

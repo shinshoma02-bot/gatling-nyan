@@ -11,6 +11,8 @@ class Input {
     this.fireMouse = false;         // マウス左ボタン長押し
     this.fireTouchId = null;        // 右半分で触れている指のID（射撃ボタン）
     this.touchSeen = false;         // タッチ操作の端末か（射撃ボタンの表示に使う）
+    this.mouseAim = null;           // PC: マウスが画面の中にあるときの位置（画面座標・CSSピクセル）。なければ null
+    this.touchAim = null;           // スマホ: 右半分の指を動かしたときの位置。動かすまでは null（自動ねらい）
     this.keyMap = {
       KeyW: 'up', ArrowUp: 'up',
       KeyS: 'down', ArrowDown: 'down',
@@ -40,6 +42,7 @@ class Input {
       this.fireKey = false;
       this.fireMouse = false;
       this.fireTouchId = null;
+      this.touchAim = null;
       this.stick = null;
     });
 
@@ -61,11 +64,24 @@ class Input {
         this.stick.x = e.clientX;
         this.stick.y = e.clientY;
       }
+      // 手動ねらい: PCはマウスの位置、スマホは右半分の指を動かした位置
+      if (e.pointerType === 'mouse') {
+        this.mouseAim = { x: e.clientX, y: e.clientY };
+      } else if (e.pointerType === 'touch' && e.pointerId === this.fireTouchId) {
+        this.touchAim = { x: e.clientX, y: e.clientY };
+      }
+    });
+    // マウスが画面の外へ出たら、手動ねらいをやめて自動ねらいに戻す
+    canvas.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse') this.mouseAim = null;
     });
     // 指を離す・マウスを離す（キャンバスの外で離しても止まるように window で受ける）
     const release = (e) => {
       if (this.stick && e.pointerId === this.stick.id) this.stick = null;
-      if (e.pointerId === this.fireTouchId) this.fireTouchId = null;
+      if (e.pointerId === this.fireTouchId) {
+        this.fireTouchId = null;
+        this.touchAim = null;
+      }
       if (e.pointerType === 'mouse') this.fireMouse = false;
     };
     window.addEventListener('pointerup', release);
@@ -75,6 +91,12 @@ class Input {
   // 射撃の長押しが続いているか
   fire() {
     return this.fireKey || this.fireMouse || this.fireTouchId !== null;
+  }
+
+  // 手動ねらいの位置（画面座標）。ねらっていなければ null（自動ねらい）
+  // スマホで指を動かしていれば指の位置、PCならマウスの位置
+  aim() {
+    return this.touchAim || this.mouseAim;
   }
 
   // 移動方向を返す。x,y は -1〜1、斜めでも長さは1以下
@@ -300,8 +322,19 @@ function drawTitle(ctx, game, w, h) {
     { label: `音: ${Sound.enabled ? 'ON' : 'OFF'}`, action: 'sound' },
   ], h * 0.5 + 100);
   for (const b of game.buttons) drawButton(ctx, b);
-  text(ctx, '【PC】移動: WASD・矢印キー　射撃: マウス長押し・スペース長押し', w / 2, h - 52, '13px sans-serif', '#ccc', 'center');
-  text(ctx, '【スマホ】左半分を押して移動　右半分を長押しで射撃', w / 2, h - 30, '13px sans-serif', '#ccc', 'center');
+  // 操作の説明（スマホの幅でも収まるように短く分けて書く）
+  const help = [
+    '【PC】移動: WASD・矢印キー',
+    '射撃: マウス長押し・スペース長押し',
+    '手動ねらい: マウスを動かすと、その方向を狙う',
+    '（マウスを画面の外へ出すと自動ねらいに戻る）',
+    '【スマホ】左半分で移動、右半分の長押しで射撃',
+    '手動ねらい: 右半分で指を動かした方向を狙う',
+    '（指を離すと自動ねらいに戻る）',
+  ];
+  help.forEach((line, i) => {
+    text(ctx, line, w / 2, h - 140 + i * 16, '13px sans-serif', '#ccc', 'center');
+  });
   ctx.restore();
 }
 

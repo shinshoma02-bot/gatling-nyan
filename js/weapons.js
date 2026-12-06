@@ -31,6 +31,7 @@ class Gatling {
     this.barrelAngle = 0;   // 銃身の回転の見た目用
     this.firing = false;
     this.hasTarget = false; // 射程内に敵がいるか（猫の向きを決める）
+    this.manual = false;    // 手動ねらい中か
     this.shots = 0;         // 撃った総数（テスト・HUD用）
     this.soundCd = 0;       // 発射音の間引き（音を出す側で使う）
   }
@@ -53,10 +54,14 @@ class Gatling {
 
   // target: 最寄りの敵（なければ null）。origin: 猫の位置。bullets: 毛玉の配列
   // trigger: 射撃ボタンを押しているか（長押しの間だけ撃つ。狙いは押していなくても合わせる）
-  update(dt, target, origin, bullets, trigger = true) {
+  // manualAim: 手動ねらいの角度（ラジアン）。null なら自動ねらい（一番近い敵）
+  update(dt, target, origin, bullets, trigger = true, manualAim = null) {
     const c = CONFIG.gatling;
-    this.hasTarget = !!target;
-    if (target) {
+    this.manual = manualAim !== null;
+    this.hasTarget = !!target || this.manual;
+    if (this.manual) {
+      this.aim = manualAim;                 // 手動ねらいを優先する
+    } else if (target) {
       this.aim = Math.atan2(target.y - origin.y, target.x - origin.x);
     }
     this.barrelAngle += this.rate() * dt * 0.5;
@@ -71,7 +76,7 @@ class Gatling {
       return;
     }
 
-    this.firing = !!target && trigger;
+    this.firing = (!!target || this.manual) && trigger;   // 敵がいるか、手動でねらっていれば撃てる
     if (this.firing) {
       this.spin = Math.min(1, this.spin + dt / c.rampSec);
       if (this.spin >= 1 - 1e-9) this.atMaxTime += dt;

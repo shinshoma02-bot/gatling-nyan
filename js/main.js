@@ -121,7 +121,7 @@ function update(dt) {
   // 2. ガトリング: 射程内で最も近い敵をねらって撃つ
   const target = game.enemies.nearest(p.x, p.y, CONFIG.gatling.range);
   const shotsBefore = p.gatling.shots;
-  p.gatling.update(dt, target, p, game.bullets, input.fire());
+  p.gatling.update(dt, target, p, game.bullets, input.fire(), manualAimFrom(p));
   p.fx.update(dt, p, p.gatling.shots - shotsBefore); // 銃口フラッシュ・硝煙
   if (p.gatling.shots !== game.lastShots) {
     game.lastShots = p.gatling.shots;
@@ -162,6 +162,17 @@ function update(dt) {
     game.levelUp = { choices: buildChoices(game) };
     Sound.play('levelup');
   }
+}
+
+// 手動ねらいの角度（猫の位置から、指・マウスの位置へ）。ねらっていなければ null
+function manualAimFrom(p) {
+  const a = input.aim();
+  if (!a) return null;
+  // 画面の位置 → 世界の位置（カメラの左上と、画面の倍率から求める）
+  const cam = cameraOrigin();
+  const wx = cam.x + a.x / viewScale;
+  const wy = cam.y + a.y / viewScale;
+  return Math.atan2(wy - p.y, wx - p.x);
 }
 
 // プレイの終わり（'over' = 体力0、'clear' = ボス撃破か10分生き残り）
