@@ -1,17 +1,21 @@
 // プレイヤー（ガトリングを首から下げたマンチカン）
 // 絵は横向き（左向きが正）。狙い（なければ移動）の左右で反転させ、回転はさせない。
-// 絵の切り替え（射撃では絵を変えない。撃っている見た目は銃口フラッシュと硝煙で出す）:
-//   止まっている → base（立ち絵。撃っていても同じ）
-//   移動中 → walk-1〜8 をループ（毎秒 walkFps コマ。撃っていても止めない）
+// 絵の切り替え:
+//   止まっている → base（立ち絵）
+//   移動中 → walk-1〜8 をループ（毎秒 walkFps コマ）
+//   撃っている間 → walkf-1〜8（口を開けて威嚇する歩行コマ。歩行と同じ番号・同じタイミング）
+//                  止まって撃っているときは、今のコマで止める
 //   オーバーヒート中 → overheat
-// player-firing.png は使わない（ファイルは残してある）
+// 威嚇版は通常版と同じ大きさ・接地点・銃口の位置。player-firing.png は使わない（ファイルは残してある）
 const PLAYER_IMAGES = {
   base: loadImage('assets/player-base.png'),
   overheat: loadImage('assets/player-overheat.png'),
 };
 const WALK_IMAGES = [];
+const WALKF_IMAGES = [];   // 撃っている間の威嚇版（walkf-1〜8）
 for (let i = 1; i <= CONFIG.player.sprite.walkFrames; i++) {
   WALK_IMAGES.push(loadImage(`assets/walk-${i}.png`));
+  WALKF_IMAGES.push(loadImage(`assets/walkf-${i}.png`));
 }
 
 function loadImage(src) {
@@ -47,17 +51,25 @@ class Player {
   // 今の絵の状態
   state() {
     if (this.gatling.overheated) return 'overheat';
+    if (this.gatling.firing) return 'threat';
     if (this.moving) return 'walk';
     return 'base';
+  }
+
+  // 歩行サイクルの今のコマ番号（0〜walkFrames-1）。止まっている間は変わらない
+  frameIndex() {
+    const s = CONFIG.player.sprite;
+    return Math.floor(this.walkT * s.walkFps) % s.walkFrames;
   }
 
   // 状態に合う絵の情報（画像・足元の位置・大きさの比・銃口の位置）
   spriteInfo() {
     const s = CONFIG.player.sprite;
     const st = this.state();
-    if (st === 'walk') {
-      const idx = Math.floor(this.walkT * s.walkFps) % s.walkFrames;
-      return { img: WALK_IMAGES[idx], feet: s.walkFeet, scale: s.walkScale, muzzle: s.muzzle.walk[idx] };
+    if (st === 'walk' || st === 'threat') {
+      const idx = this.frameIndex();
+      const img = st === 'threat' ? WALKF_IMAGES[idx] : WALK_IMAGES[idx];
+      return { img, feet: s.walkFeet, scale: s.walkScale, muzzle: s.muzzle.walk[idx] };
     }
     if (st === 'overheat') {
       return { img: PLAYER_IMAGES.overheat, feet: s.feet, scale: 1, muzzle: s.muzzle.overheat };

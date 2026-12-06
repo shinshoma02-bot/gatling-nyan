@@ -121,7 +121,7 @@ const SETUP = () => {
   const face = await pc.evaluate(() => game.player.faceRight);
   check('押していなくても、右の敵を狙えば右向き', face === true);
 
-  // 射撃の絵: 射撃中も絵は base のまま（射撃は銃口フラッシュと硝煙で見せる）。前の射撃で敵が倒れているので、敵を出し直す
+  // 射撃の絵: 撃っている間は威嚇版（threat）。前の射撃で敵が倒れているので、敵を出し直す
   await pc.evaluate(() => { const r = new Rat(game.player.x + 250, game.player.y); r.speed = 0; r.hp = 1e9; game.enemies.list = [r]; game.simulate(0.02); });
   await pc.keyboard.down('Space');
   let fxSeen = false;
@@ -133,7 +133,7 @@ const SETUP = () => {
   await pc.keyboard.up('Space');
   await pc.evaluate(() => game.simulate(0.05));
   const st2 = await pc.evaluate(() => game.player.state());
-  check('射撃中も絵は base のまま、フラッシュか硝煙が出る', st1 === 'base' && st2 === 'base' && fxSeen, `${st1}/${st2} fx=${fxSeen}`);
+  check('射撃中は威嚇版（threat）、離すと base、フラッシュか硝煙が出る', st1 === 'threat' && st2 === 'base' && fxSeen, `${st1}/${st2} fx=${fxSeen}`);
 
   // タイトル画面の説明文（スクリーンショット用）
   await pc.evaluate(() => { game.screen = 'title'; game.simulate(0.01); });

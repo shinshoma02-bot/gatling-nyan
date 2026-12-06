@@ -45,11 +45,13 @@ function check(name, ok, detail = '') {
     return { idle, firing, oh };
   });
   check('止まっている時は base（立ち絵）', st.idle === 'base', st.idle);
-  check('止まって撃っていても絵は base（射撃で絵を変えない）', st.firing === 'base', st.firing);
+  check('止まって撃つと威嚇版（threat）', st.firing === 'threat', st.firing);
   check('オーバーヒート中は overheat', st.oh === 'overheat', st.oh);
 
   const walkImgs = await page.evaluate(() => WALK_IMAGES.map((im) => [im.complete, im.naturalWidth, im.naturalHeight]));
   check('歩行コマ walk-1〜8 が読める（480×480）', walkImgs.length === 8 && walkImgs.every(([d, w, h]) => d && w === 480 && h === 480));
+  const walkfImgs = await page.evaluate(() => WALKF_IMAGES.map((im) => [im.complete, im.naturalWidth, im.naturalHeight]));
+  check('威嚇版の歩行コマ walkf-1〜8 が読める（480×480）', walkfImgs.length === 8 && walkfImgs.every(([d, w, h]) => d && w === 480 && h === 480));
 
   // ---- 歩行: 移動中はコマが進み（毎秒約11コマ）、止まると立ち絵に戻る。射撃中は射撃の絵 ----
   const anim = await page.evaluate(() => {
@@ -58,7 +60,7 @@ function check(name, ok, detail = '') {
     const p = game.player;
     p.x = 600; p.y = 900; p.gatling.overheated = false;
     game.input.keys.add('right');
-    const idxOf = () => WALK_IMAGES.indexOf(p.spriteInfo().img);
+    const idxOf = () => WALK_IMAGES.indexOf(p.spriteInfo().img);   // 歩くだけのとき（通常版）
     let changes = 0; let prev = idxOf(); const seen = new Set();
     let movingState = '';
     for (let i = 0; i < 60; i++) {             // 1秒間
@@ -74,11 +76,13 @@ function check(name, ok, detail = '') {
     game.input.fire = () => true;
     const r = new Rat(p.x + 250, p.y); r.speed = 0; r.hp = 1e9; game.enemies.list = [r];
     game.input.keys.add('right');
-    let fChanges = 0; let fPrev = idxOf(); const fSeen = new Set();
+    let fChanges = 0; let fPrev = p.frameIndex(); const fSeen = new Set();
     const shots0 = p.gatling.shots;
+    let fOk = true;                            // 撃っている間は威嚇版のコマを使う
     for (let i = 0; i < 60; i++) {             // 1秒間、撃ちながら歩く
       game.simulate(1 / 60);
-      const idx = idxOf();
+      const idx = p.frameIndex();
+      if (p.spriteInfo().img !== WALKF_IMAGES[idx]) fOk = false;
       if (idx !== fPrev && idx >= 0) { fChanges++; fPrev = idx; fSeen.add(idx); }
     }
     const firingWhileWalking = p.state();
@@ -86,7 +90,13 @@ function check(name, ok, detail = '') {
     game.input.keys.delete('right');
     game.input.fire = () => false;
     game.enemies.list = [];
-    return { changes, distinct: seen.size, movingState, stopped, firingWhileWalking, fChanges, fDistinct: fSeen.size, shotsWhileWalking };
+    // 撃つのをやめると通常版の歩行に戻る
+    game.input.keys.add('right');
+    game.input.fire = () => false;
+    game.simulate(0.2);
+    const backToWalk = { state: p.state(), img: WALK_IMAGES[p.frameIndex()] === p.spriteInfo().img };
+    game.input.keys.delete('right');
+    return { changes, distinct: seen.size, movingState, stopped, firingWhileWalking, fChanges, fDistinct: fSeen.size, shotsWhileWalking, fOk, backToWalk };
   });
   check('移動中は歩行コマが進む（毎秒約11コマ）', anim.changes >= 9 && anim.changes <= 13, `changes/s=${anim.changes}`);
   check('歩行は8コマすべてを使う', anim.distinct === 8, `distinct=${anim.distinct}`);
@@ -94,7 +104,24 @@ function check(name, ok, detail = '') {
   check('止まると立ち絵（base）に戻る', anim.stopped === 'base', anim.stopped);
   check('撃ちながら歩いても歩行コマが進む（毎秒約11コマ）', anim.fChanges >= 9 && anim.fChanges <= 13 && anim.shotsWhileWalking > 0, `changes/s=${anim.fChanges} shots=${anim.shotsWhileWalking}`);
   check('撃ちながら歩いても8コマすべてを使う', anim.fDistinct === 8, `distinct=${anim.fDistinct}`);
-  check('撃ちながら歩いても状態は walk（射撃の絵にしない）', anim.firingWhileWalking === 'walk', anim.firingWhileWalking);
+  check('撃ちながら歩くと威嚇版（threat）のコマを使う', anim.firingWhileWalking === 'threat' && anim.fOk, anim.firingWhileWalking);
+  check('撃つのをやめると通常版の歩行に戻る', anim.backToWalk.state === 'walk' && anim.backToWalk.img, JSON.stringify(anim.backToWalk));
+
+  // 止まって撃つと、威嚇版のコマが1つに固定される（今のコマで止まる）
+  const standFire = await page.evaluate(() => {
+    game.enemies.list = [];
+    const p = game.player; p.x = 600; p.y = 900; p.gatling.overheated = false; p.gatling.spin = 0.5; p.gatling.atMaxTime = 0;
+    game.input.keys.delete('right');
+    game.input.fire = () => true;
+    const r = new Rat(p.x + 250, p.y); r.speed = 0; r.hp = 1e9; game.enemies.list = [r];
+    const idxs = new Set();
+    for (let i = 0; i < 60; i++) { game.simulate(1 / 60); idxs.add(p.frameIndex()); }
+    const ok = p.spriteInfo().img === WALKF_IMAGES[p.frameIndex()];
+    game.input.fire = () => false;
+    game.enemies.list = [];
+    return { frames: idxs.size, ok };
+  });
+  check('止まって撃つ間は威嚇版のコマを使う（コマは1つに固定）', standFire.ok && standFire.frames === 1, JSON.stringify(standFire));
 
   // ---- 歩行コマごとの銃口: 各コマの銃口を使う（実測した値と一致） ----
   const muz = await page.evaluate(() => {
@@ -104,12 +131,12 @@ function check(name, ok, detail = '') {
     for (let i = 0; i < CONFIG.player.sprite.walkFrames; i++) {
       p.walkT = (i + 0.5) / CONFIG.player.sprite.walkFps;   // そのコマの真ん中
       const info = p.spriteInfo();
-      out.push({ idx: WALK_IMAGES.indexOf(info.img), m: info.muzzle, want: CONFIG.player.sprite.muzzle.walk[i] });
+      out.push({ idx: p.frameIndex(), img: info.img !== undefined, m: info.muzzle, want: CONFIG.player.sprite.muzzle.walk[i] });
     }
     p.moving = false;
     return out;
   });
-  check('歩行コマごとに、そのコマの銃口を使う', muz.every((o) => o.idx >= 0 && o.m.x === o.want.x && o.m.y === o.want.y));
+  check('歩行コマごとに、そのコマの銃口を使う（通常版・威嚇版とも）', muz.every((o) => o.img && o.m.x === o.want.x && o.m.y === o.want.y));
   check('歩行コマの銃口は8コマで同じではない（コマごとに違う）', new Set(muz.map((o) => o.m.x + ',' + o.m.y)).size >= 6, `distinct=${new Set(muz.map((o) => o.m.x + ',' + o.m.y)).size}`);
 
   // ---- 射撃の見た目: 撃つと銃口フラッシュか硝煙が出る。オーバーヒート中は出ない ----
@@ -158,7 +185,7 @@ function check(name, ok, detail = '') {
     }
     return { state: game.player.state(), flash: game.player.fx.flashT > 0, puffs: game.player.fx.puffs.length };
   });
-  check('撃ちながら歩く場面の絵は walk、フラッシュと硝煙あり', walkFire.state === 'walk' && walkFire.flash && walkFire.puffs > 0, JSON.stringify(walkFire));
+  check('撃ちながら歩く場面の絵は威嚇版（threat）、フラッシュと硝煙あり', walkFire.state === 'threat' && walkFire.flash && walkFire.puffs > 0, JSON.stringify(walkFire));
   await page.screenshot({ path: path.join(outDir, 'm8-walk-firing.png') });
   await page.evaluate(() => { game.input.keys.delete('right'); game.input.fire = () => false; game.enemies.list = []; });
 
