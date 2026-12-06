@@ -1,13 +1,12 @@
 // プレイヤー（ガトリングを首から下げたマンチカン）
 // 絵は横向き（左向きが正）。狙い（なければ移動）の左右で反転させ、回転はさせない。
-// 絵の切り替え:
-//   止まっている → base（立ち絵）
-//   移動中（撃っていない）→ walk-1〜8 をループ（毎秒 walkFps コマ）
-//   射撃中 → firing（砲が胸の前に見える絵。歩行コマは使わない）
+// 絵の切り替え（射撃では絵を変えない。撃っている見た目は銃口フラッシュと硝煙で出す）:
+//   止まっている → base（立ち絵。撃っていても同じ）
+//   移動中 → walk-1〜8 をループ（毎秒 walkFps コマ。撃っていても止めない）
 //   オーバーヒート中 → overheat
+// player-firing.png は使わない（ファイルは残してある）
 const PLAYER_IMAGES = {
   base: loadImage('assets/player-base.png'),
-  firing: loadImage('assets/player-firing.png'),
   overheat: loadImage('assets/player-overheat.png'),
 };
 const WALK_IMAGES = [];
@@ -32,6 +31,7 @@ class Player {
     this.walkT = 0;             // 歩行コマ送りの時間（秒）
     this.moving = false;
     this.gatling = new Gatling(); // main.js で強化の数を共有させる
+    this.fx = new MuzzleFx();     // 銃口フラッシュ・硝煙
   }
 
   // 移動速度の倍率: 回転が上がっていると遅くなる。肉球ブーツで速くなる
@@ -47,21 +47,22 @@ class Player {
   // 今の絵の状態
   state() {
     if (this.gatling.overheated) return 'overheat';
-    if (this.gatling.firing) return 'firing';
     if (this.moving) return 'walk';
     return 'base';
   }
 
-  // 状態に合う絵の情報（画像・足元の位置・大きさの比）
+  // 状態に合う絵の情報（画像・足元の位置・大きさの比・銃口の位置）
   spriteInfo() {
     const s = CONFIG.player.sprite;
     const st = this.state();
     if (st === 'walk') {
       const idx = Math.floor(this.walkT * s.walkFps) % s.walkFrames;
-      return { img: WALK_IMAGES[idx], feet: s.walkFeet, scale: s.walkScale, muzzle: null };
+      return { img: WALK_IMAGES[idx], feet: s.walkFeet, scale: s.walkScale, muzzle: s.muzzle.walk[idx] };
     }
-    const key = st === 'overheat' ? 'overheat' : st === 'firing' ? 'firing' : 'base';
-    return { img: PLAYER_IMAGES[key], feet: s.feet, scale: 1, muzzle: s.muzzle[key === 'base' ? 'normal' : key] };
+    if (st === 'overheat') {
+      return { img: PLAYER_IMAGES.overheat, feet: s.feet, scale: 1, muzzle: s.muzzle.overheat };
+    }
+    return { img: PLAYER_IMAGES.base, feet: s.feet, scale: 1, muzzle: s.muzzle.normal };
   }
 
   // 絵の座標 → 世界の座標（足元を基準に、体の中心から footOffset だけ下）
@@ -74,11 +75,10 @@ class Player {
     return { x: this.x + dx, y: this.y + dy };
   }
 
-  // 銃口の位置（ワールド座標）。毛玉はここから出る
+  // 銃口の位置（ワールド座標）。毛玉・フラッシュ・硝煙はここから出る（歩行コマごとに違う）
   muzzlePos() {
     const info = this.spriteInfo();
-    const m = info.muzzle || CONFIG.player.sprite.muzzle.firing;
-    return this.imageToWorld(m.x, m.y, { ...info, feet: info.feet, scale: info.scale });
+    return this.imageToWorld(info.muzzle.x, info.muzzle.y, info);
   }
 
   // move: { x, y } 入力方向（-1〜1、斜めは長さ1以下）
@@ -131,5 +131,101 @@ class Player {
     const left = -info.feet.x * k;
     ctx.drawImage(info.img, left, top, s.imageSize * k, s.imageSize * k);
     ctx.restore();
+  }
+}
+
+// 銃口フラッシュ（撃った瞬間に光る）と硝煙（銃口から出て流れ、消える）
+// 連射が速いほど硝煙の数と速さが増える。オーバーヒート中は出さない（白い湯気だけ出す）
+class MuzzleFx {
+  constructor() {
+    this.flashT = 0;    // フラッシュの残り時間
+    this.flashAim = 0;  // フラッシュの向き（撃った方向）
+    this.puffs = [];    // 硝煙の粒
+    this.emitAcc = 0;   // 硝煙を出す溜まり（1で1個）
+  }
+
+  clear() {
+    this.flashT = 0;
+    this.puffs = [];
+    this.emitAcc = 0;
+  }
+
+  // newShots: この時間の中で撃った発数（0なら撃っていない）
+  update(dt, player, newShots) {
+    const g = player.gatling;
+    const f = CONFIG.fx;
+    if (g.overheated) { this.clear(); return; }
+
+    this.flashT = Math.max(0, this.flashT - dt);
+    if (newShots > 0) {
+      this.flashT = f.flashSec;
+      this.flashAim = g.aim;
+    }
+
+    if (g.firing) {
+      this.emitAcc += dt * (f.smokeBase + f.smokePerRate * g.rate());
+      const m = player.muzzlePos();
+      while (this.emitAcc >= 1) {
+        this.emitAcc -= 1;
+        // 硝煙は撃った向きの後ろ側へ、少しばらつかせて流す
+        const ang = g.aim + Math.PI + (Math.random() - 0.5) * 1.2;
+        const sp = f.smokeSpeed + f.smokeSpeedPerRate * g.rate();
+        this.puffs.push({
+          x: m.x, y: m.y,
+          vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+          t: 0,
+          life: f.smokeLife * (0.8 + Math.random() * 0.4),
+          size: f.smokeSize * (0.8 + Math.random() * 0.4),
+        });
+      }
+    } else {
+      this.emitAcc = 0;
+    }
+
+    // 硝煙の粒: 流れながら少しずつ止まり、大きくなって消える
+    for (const p of this.puffs) {
+      p.t += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      const drag = Math.max(0, 1 - 2.5 * dt);
+      p.vx *= drag;
+      p.vy *= drag;
+    }
+    this.puffs = this.puffs.filter((p) => p.t < p.life);
+  }
+
+  // 猫の絵の後に描く（ワールド座標）。回転はさせず、点の位置を計算して線で描く
+  draw(ctx, player) {
+    const f = CONFIG.fx;
+    for (const p of this.puffs) {
+      const a = 1 - p.t / p.life;
+      const r = p.size * (1 + 1.2 * (p.t / p.life));
+      ctx.fillStyle = `rgba(235,235,240,${(0.75 * a).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (this.flashT > 0) {
+      const m = player.muzzlePos();
+      const a = this.flashT / f.flashSec;   // 1 → 0 で消える
+      const len = f.flashSize * (0.6 + 0.4 * a);
+      const c = Math.cos(this.flashAim);
+      const s = Math.sin(this.flashAim);
+      const side = len * 0.28;
+      // 先の尖った光（外側の光・中の白い芯）
+      const shape = (L, W, color) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(m.x + c * L, m.y + s * L);
+        ctx.lineTo(m.x - s * W, m.y + c * W);
+        ctx.lineTo(m.x - c * L * 0.4, m.y - s * L * 0.4);
+        ctx.lineTo(m.x + s * W, m.y - c * W);
+        ctx.closePath();
+        ctx.fill();
+      };
+      shape(len, side, `rgba(255,200,80,${a.toFixed(3)})`);
+      shape(len * 0.6, side * 0.5, `rgba(255,255,255,${a.toFixed(3)})`);
+    }
   }
 }

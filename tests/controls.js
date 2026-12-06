@@ -76,15 +76,19 @@ const SETUP = () => {
   const face = await pc.evaluate(() => game.player.faceRight);
   check('押していなくても、右の敵を狙えば右向き', face === true);
 
-  // 射撃の絵: 射撃ボタンを押すと firing、離すと normal（前の射撃で敵が倒れているので、敵を出し直す）
+  // 射撃の絵: 射撃中も絵は base のまま（射撃は銃口フラッシュと硝煙で見せる）。前の射撃で敵が倒れているので、敵を出し直す
   await pc.evaluate(() => { const r = new Rat(game.player.x + 250, game.player.y); r.speed = 0; r.hp = 1e9; game.enemies.list = [r]; game.simulate(0.02); });
   await pc.keyboard.down('Space');
-  await pc.evaluate(() => game.simulate(0.05));
+  let fxSeen = false;
+  for (let i = 0; i < 30; i++) {
+    const seen = await pc.evaluate(() => { game.simulate(1 / 60); return game.player.fx.flashT > 0 || game.player.fx.puffs.length > 0; });
+    if (seen) fxSeen = true;
+  }
   const st1 = await pc.evaluate(() => game.player.state());
   await pc.keyboard.up('Space');
   await pc.evaluate(() => game.simulate(0.05));
   const st2 = await pc.evaluate(() => game.player.state());
-  check('射撃中は絵が firing、離すと止まっている絵（base）', st1 === 'firing' && st2 === 'base', `${st1}/${st2}`);
+  check('射撃中も絵は base のまま、フラッシュか硝煙が出る', st1 === 'base' && st2 === 'base' && fxSeen, `${st1}/${st2} fx=${fxSeen}`);
 
   // タイトル画面の説明文（スクリーンショット用）
   await pc.evaluate(() => { game.screen = 'title'; game.simulate(0.01); });

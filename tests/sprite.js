@@ -23,7 +23,7 @@ function check(name, ok, detail = '') {
 
   // ---- 画像が読めている（3枚とも 480×480） ----
   const imgs = await page.evaluate(() => Object.fromEntries(Object.entries(PLAYER_IMAGES).map(([k, im]) => [k, [im.complete, im.naturalWidth, im.naturalHeight]])));
-  for (const k of ['base', 'firing', 'overheat']) {
+  for (const k of ['base', 'overheat']) {
     const [done, w, h] = imgs[k];
     check(`画像 player-${k}.png が読める（480×480）`, done && w === 480 && h === 480, `${done} ${w}x${h}`);
   }
@@ -45,7 +45,7 @@ function check(name, ok, detail = '') {
     return { idle, firing, oh };
   });
   check('止まっている時は base（立ち絵）', st.idle === 'base', st.idle);
-  check('射撃中は firing', st.firing === 'firing', st.firing);
+  check('止まって撃っていても絵は base（射撃で絵を変えない）', st.firing === 'base', st.firing);
   check('オーバーヒート中は overheat', st.oh === 'overheat', st.oh);
 
   const walkImgs = await page.evaluate(() => WALK_IMAGES.map((im) => [im.complete, im.naturalWidth, im.naturalHeight]));
@@ -70,22 +70,97 @@ function check(name, ok, detail = '') {
     game.input.keys.delete('right');
     game.simulate(0.3);
     const stopped = p.state();
-    // 撃ちながら歩く → 射撃の絵（歩行コマは使わない）
+    // 撃ちながら歩く → 歩行コマは止まらず進む（射撃の絵には変えない）
     game.input.fire = () => true;
     const r = new Rat(p.x + 250, p.y); r.speed = 0; r.hp = 1e9; game.enemies.list = [r];
     game.input.keys.add('right');
-    game.simulate(0.3);
+    let fChanges = 0; let fPrev = idxOf(); const fSeen = new Set();
+    const shots0 = p.gatling.shots;
+    for (let i = 0; i < 60; i++) {             // 1秒間、撃ちながら歩く
+      game.simulate(1 / 60);
+      const idx = idxOf();
+      if (idx !== fPrev && idx >= 0) { fChanges++; fPrev = idx; fSeen.add(idx); }
+    }
     const firingWhileWalking = p.state();
+    const shotsWhileWalking = p.gatling.shots - shots0;
     game.input.keys.delete('right');
     game.input.fire = () => false;
     game.enemies.list = [];
-    return { changes, distinct: seen.size, movingState, stopped, firingWhileWalking };
+    return { changes, distinct: seen.size, movingState, stopped, firingWhileWalking, fChanges, fDistinct: fSeen.size, shotsWhileWalking };
   });
   check('移動中は歩行コマが進む（毎秒約11コマ）', anim.changes >= 9 && anim.changes <= 13, `changes/s=${anim.changes}`);
   check('歩行は8コマすべてを使う', anim.distinct === 8, `distinct=${anim.distinct}`);
   check('移動中の状態は walk', anim.movingState === 'walk', anim.movingState);
   check('止まると立ち絵（base）に戻る', anim.stopped === 'base', anim.stopped);
-  check('撃ちながら歩くと射撃の絵（firing）', anim.firingWhileWalking === 'firing', anim.firingWhileWalking);
+  check('撃ちながら歩いても歩行コマが進む（毎秒約11コマ）', anim.fChanges >= 9 && anim.fChanges <= 13 && anim.shotsWhileWalking > 0, `changes/s=${anim.fChanges} shots=${anim.shotsWhileWalking}`);
+  check('撃ちながら歩いても8コマすべてを使う', anim.fDistinct === 8, `distinct=${anim.fDistinct}`);
+  check('撃ちながら歩いても状態は walk（射撃の絵にしない）', anim.firingWhileWalking === 'walk', anim.firingWhileWalking);
+
+  // ---- 歩行コマごとの銃口: 各コマの銃口を使う（実測した値と一致） ----
+  const muz = await page.evaluate(() => {
+    const p = game.player;
+    p.moving = true;
+    const out = [];
+    for (let i = 0; i < CONFIG.player.sprite.walkFrames; i++) {
+      p.walkT = (i + 0.5) / CONFIG.player.sprite.walkFps;   // そのコマの真ん中
+      const info = p.spriteInfo();
+      out.push({ idx: WALK_IMAGES.indexOf(info.img), m: info.muzzle, want: CONFIG.player.sprite.muzzle.walk[i] });
+    }
+    p.moving = false;
+    return out;
+  });
+  check('歩行コマごとに、そのコマの銃口を使う', muz.every((o) => o.idx >= 0 && o.m.x === o.want.x && o.m.y === o.want.y));
+  check('歩行コマの銃口は8コマで同じではない（コマごとに違う）', new Set(muz.map((o) => o.m.x + ',' + o.m.y)).size >= 6, `distinct=${new Set(muz.map((o) => o.m.x + ',' + o.m.y)).size}`);
+
+  // ---- 射撃の見た目: 撃つと銃口フラッシュか硝煙が出る。オーバーヒート中は出ない ----
+  const fxTest = await page.evaluate(() => {
+    game.enemies.list = [];
+    const p = game.player; p.x = 600; p.y = 900; p.gatling.overheated = false; p.gatling.spin = 0; p.gatling.atMaxTime = 0;
+    game.input.keys.delete('right');
+    game.input.fire = () => true;
+    const r = new Rat(p.x + 250, p.y); r.speed = 0; r.hp = 1e9; game.enemies.list = [r];
+    let flashSeen = false; let puffMax = 0; let anyFx = false;
+    for (let i = 0; i < 120; i++) {            // 2秒間、止まったまま撃つ
+      game.simulate(1 / 60);
+      if (p.fx.flashT > 0) flashSeen = true;
+      puffMax = Math.max(puffMax, p.fx.puffs.length);
+      if (p.fx.flashT > 0 || p.fx.puffs.length > 0) anyFx = true;
+    }
+    const firingNow = p.gatling.firing;
+    // オーバーヒート: 撃てず、光も煙も出さない（今ある煙も消える）
+    p.gatling.overheated = true; p.gatling.overheatLeft = 2;
+    let ohFx = false;
+    for (let i = 0; i < 30; i++) {
+      game.simulate(1 / 60);
+      if (p.fx.flashT > 0 || p.fx.puffs.length > 0) ohFx = true;
+    }
+    p.gatling.overheated = false;
+    game.input.fire = () => false;
+    game.enemies.list = [];
+    return { flashSeen, puffMax, anyFx, firingNow, ohFx, shots: p.gatling.shots };
+  });
+  check('射撃中は銃口フラッシュか硝煙が出ている', fxTest.anyFx && fxTest.flashSeen && fxTest.puffMax > 0, `flash=${fxTest.flashSeen} puffs=${fxTest.puffMax}`);
+  check('オーバーヒート中はフラッシュも硝煙も出ない', fxTest.ohFx === false);
+
+  // ---- 撃ちながら歩く場面（スクリーンショット用に、撃った瞬間の絵を残す） ----
+  const walkFire = await page.evaluate(() => {
+    game.enemies.list = [];
+    const p = game.player; p.x = 600; p.y = 900; p.gatling.overheated = false; p.gatling.spin = 0.6; p.gatling.atMaxTime = 0;
+    game.input.fire = () => true;
+    const r = new Rat(p.x + 260, p.y - 20); r.speed = 0; r.hp = 1e9; game.enemies.list = [r];
+    game.input.keys.add('right');
+    game.simulate(0.8);
+    // 撃った瞬間で止める（フラッシュが見える）
+    for (let i = 0; i < 120; i++) {
+      const s0 = game.player.gatling.shots;
+      game.simulate(1 / 60);
+      if (game.player.gatling.shots > s0) break;
+    }
+    return { state: game.player.state(), flash: game.player.fx.flashT > 0, puffs: game.player.fx.puffs.length };
+  });
+  check('撃ちながら歩く場面の絵は walk、フラッシュと硝煙あり', walkFire.state === 'walk' && walkFire.flash && walkFire.puffs > 0, JSON.stringify(walkFire));
+  await page.screenshot({ path: path.join(outDir, 'm8-walk-firing.png') });
+  await page.evaluate(() => { game.input.keys.delete('right'); game.input.fire = () => false; game.enemies.list = []; });
 
   // ---- 狙いの左右で反転（右を狙う → 右向き、左を狙う → 左向き） ----
   const flip = await page.evaluate(() => {
