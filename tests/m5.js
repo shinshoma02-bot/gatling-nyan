@@ -192,6 +192,43 @@ function check(name, ok, detail = '') {
   check('走り: 右奥の小さい所から始まる', run.startRight && run.startScale < 0.4, JSON.stringify(run));
   check('走り: 手前へ来て定位置（大きさ1）に近づく', run.endAtHome && Math.abs(run.endScale - 1) < 0.02, JSON.stringify(run));
   check('走りの後: 急停止の絵を挟み、その後は撃ち出し（テロップは撃ち出すまで出ない）', run.stopImg && run.after === null && run.sumOk && run.teloOk, JSON.stringify(run));
+  // ---- 迫力の演出: 音（ON/OFF）・説明文が登場の後まで隠れる ----
+  const fx = await page.evaluate(() => {
+    const T = CONFIG.title;
+    const land = T.launchSec + T.flySec;
+    // 音の予定: 全部の音が1回ずつ鳴る（ON のとき）
+    const got = [];
+    const orig = Sound.play;
+    Sound.play = (n) => got.push(n);
+    for (let i = 0; i < 400; i++) titleSoundsBetween(i * 0.01, (i + 1) * 0.01);
+    Sound.play = orig;
+    const names = [...new Set(got)];
+    // 音OFF: 1つも鳴らさない（ノードも作らない）
+    Sound.ensure();
+    Sound.enabled = false;
+    const ac = Sound.ac;
+    let nodes = 0;
+    const cs = ac.createBufferSource.bind(ac); const co = ac.createOscillator.bind(ac);
+    ac.createBufferSource = () => { nodes++; return cs(); };
+    ac.createOscillator = () => { nodes++; return co(); };
+    titleSoundsBetween(0, 3);
+    ac.createBufferSource = cs; ac.createOscillator = co;
+    Sound.enabled = true;
+    // 説明文の透明度: 登場の間は 0、収まった後は 1
+    const alphas = {};
+    const origText = text;
+    const cv = document.createElement('canvas'); const c2 = cv.getContext('2d');
+    text = (ctx, str, x, y) => { if (str.startsWith('ガトリング')) alphas.sub = alphas.sub ?? [], alphas.sub.push(ctx.globalAlpha); };
+    const at = (t) => { game.titleT = t; drawTitle(c2, game, 390, 844); };
+    at(0.5); const a1 = alphas.sub.pop();
+    at(land + 0.6); const a2 = alphas.sub.pop();
+    text = origText;
+    return { names, nodes, a1, a2 };
+  });
+  check('音: 走り・足音・発射・飛翔・着地の音がある', ['titleWind', 'titleStep', 'titleShot', 'titleWhoosh', 'titleLand', 'titleRatchet'].every((n) => fx.names.includes(n)), fx.names.join(','));
+  check('音OFFの時は、音を1つも鳴らさない', fx.nodes === 0, `nodes=${fx.nodes}`);
+  check('説明文は登場の間は隠れ、収まってから出る', fx.a1 === 0 && fx.a2 === 1, `a1=${fx.a1} a2=${fx.a2}`);
+
   // 走っている途中の1枚
   await page.evaluate(() => { game.frozen = true; game.screen = 'title'; game.titleT = 0.3; game.simulate(0.001); });
   await page.waitForTimeout(80);

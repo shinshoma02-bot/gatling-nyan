@@ -112,7 +112,9 @@ game.screen = 'title';
 
 function update(dt) {
   if (game.screen === 'title') {
+    const prev = game.titleT;
     game.titleT += dt;   // タイトル画面の演出の時間
+    titleSoundsBetween(prev, game.titleT);
     return;
   }
   if (game.screen !== 'play') return;

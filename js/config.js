@@ -208,6 +208,13 @@ const CONFIG = {
     runFeetY: 745,                   // 走り・止まりの絵の接地線（絵の中の y）
     catFeetY: 726,                   // 猫の発射アニメの接地線（絵の中の y）。止まりとの差を合わせる
     launchSec: 1.0,                  // 表示してからテロップが飛び出すまで（= runSec + stopSec + readySec）
+    // 迫力の演出（控えめめに調整）
+    zoomAmt: 0.06,                   // 猫が近づくと、画面がこれだけ寄る（倍率の増え分）
+    stepKick: 2.2,                   // 足音ごとの画面の揺れ（px）
+    dustEverySec: 0.06,              // 走りの土煙を出す間隔
+    dustLifeSec: 0.5,                // 土煙が消えるまでの時間
+    speedLines: 7,                   // 走りのスピード線の本数
+    flashLightSec: 0.18,             // 撃ち出しの瞬間の画面の明るさの時間
     flySec: 0.8,                     // 銃口から奥→手前→中央へ飛ぶ時間
     flashFrameSec: 0.06,             // 銃口フラッシュ（flash-1〜6）の1コマの時間
     smokeEverySec: 0.12,             // 硝煙を出す間隔（飛んでいる間）

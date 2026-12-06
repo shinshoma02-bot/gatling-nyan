@@ -392,6 +392,23 @@ function runPose(t, L) {
   return null;
 }
 
+// 登場の音: 時刻が prev から cur までの間にあるものを鳴らす（音OFFなら Sound が鳴らさない）
+function titleSoundsBetween(prev, cur) {
+  const T = CONFIG.title;
+  const launch = T.launchSec;
+  const land = launch + T.flySec;
+  const between = (e) => prev < e && e <= cur;
+  if (between(0.02)) Sound.play('titleWind');
+  const stepRate = T.runFps / 2;
+  for (let n = 0; n / stepRate < T.runSec; n++) if (between(n / stepRate)) Sound.play('titleStep');
+  if (between(launch)) Sound.play('titleShot');
+  if (between(launch + 0.02)) Sound.play('titleWhoosh');
+  for (let k = 0; launch + T.catFireSec + k * T.catShakeSec < land; k++) {
+    if (between(launch + T.catFireSec + k * T.catShakeSec)) Sound.play('titleRatchet');
+  }
+  if (between(land)) Sound.play('titleLand');
+}
+
 // 着地の揺れ（画面全体を少し揺らす）
 function titleShake(s) {
   const T = CONFIG.title;
@@ -450,13 +467,63 @@ function drawTitle(ctx, game, w, h) {
 
   // 揺れ（着地のとき）は絵とテロップだけに効かせる（ボタンは動かさない）
   const sh = titleShake(t - land);
+  // 走りの足音ごとの、小さな揺れ（足音と同じ間隔）
+  let kx = 0;
+  let ky = 0;
+  if (t < T.runSec) {
+    const stepRate = T.runFps / 2;
+    const n = Math.floor(t * stepRate);
+    const since = t - n / stepRate;
+    const amp = T.stepKick * Math.exp(-since * 35);
+    kx = amp * 0.3 * (n % 2 ? -1 : 1);
+    ky = amp * (n % 2 ? 1 : -0.6);
+  }
+  // 猫が近づくと画面がわずかに寄る（猫の位置を中心に。打ち出しの後に元へ戻る）
+  let zoom = 1;
+  if (t < T.runSec) zoom = 1 + T.zoomAmt * Math.pow(t / T.runSec, 2);
+  else if (t < land) zoom = 1 + T.zoomAmt * (1 - Math.min(1, Math.max(0, (t - launch) / T.flySec)));
+  const zc = { x: L.kv.x + L.kv.size / 2, y: L.kv.y + L.kv.size / 2 };
   ctx.save();
-  ctx.translate(sh.x, sh.y);
+  ctx.translate(sh.x + kx, sh.y + ky);
+  if (zoom !== 1) {
+    ctx.translate(zc.x, zc.y);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-zc.x, -zc.y);
+  }
+
+  // 走り: スピード線（右から左へ流れる。走り終わりに薄くなる）
+  if (t < T.runSec) {
+    const fade = 1 - t / T.runSec;
+    ctx.strokeStyle = `rgba(255,255,255,${(0.22 * fade).toFixed(3)})`;
+    ctx.lineWidth = 2;
+    for (let i = 0; i < T.speedLines; i++) {
+      const y = h * (0.12 + 0.4 * ((i * 0.37 + 0.1) % 1));
+      const len = 60 + 50 * ((i * 0.61) % 1);
+      const x = w + 60 - ((t * 700 + i * 170) % (w + 220));
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + len, y);
+      ctx.stroke();
+    }
+  }
 
   // 猫: 打ち出しの前は、右奥から走って来て止まる。打ち出し後は、発射アニメのコマ
   const run = t < launch ? runPose(t, L) : null;
   const pose = catPose(t);
   if (run) {
+    // 土煙: 足元の後ろから、小さな煙を流す（煙の絵を小さく使う）
+    for (let k = 0; k * T.dustEverySec < Math.min(t, T.runSec); k++) {
+      const born = k * T.dustEverySec;
+      const age = t - born;
+      if (age < 0 || age > T.dustLifeSec) continue;
+      const rp = runPose(born, L);
+      const sz = L.kv.size * rp.scale;
+      const fx = rp.x + sz * 0.16;                             // 足元（体の後ろ＝右側）
+      const fy = rp.y - sz / 2 + T.catFeetY * (sz / 960);
+      const size = L.kv.size * (0.12 + 0.05 * ((k * 0.7) % 1)) * (0.6 + age * 1.2);
+      const a = Math.min(1, age * 8) * (1 - age / T.dustLifeSec) * 0.45;
+      drawCentered(ctx, TITLE_IMAGES.smoke[Math.min(3, Math.floor(age / 0.12))], fx + age * 40 * L.kv.k, fy - age * 14 * L.kv.k, size, size, a);
+    }
     const sz = L.kv.size * run.scale;
     ctx.globalAlpha = Math.min(1, t / 0.15);
     drawCentered(ctx, run.img, run.x, run.y + run.dy, sz, sz);
@@ -521,11 +588,20 @@ function drawTitle(ctx, game, w, h) {
       drawCentered(ctx, TITLE_IMAGES.shell, x, y, 26, 26, Math.max(0, 1 - u / 0.6), u * (7 + i * 3));
     }
   }
-  ctx.restore();   // 揺れここまで
+  ctx.restore();   // 揺れ・寄りここまで
 
-  // 文字（テロップの下）
+  // 撃ち出しの瞬間: 画面全体が一瞬明るくなる（フラッシュの明かり）
+  if (lt >= 0 && lt < T.flashLightSec) {
+    ctx.fillStyle = `rgba(255,236,190,${(0.5 * (1 - lt / T.flashLightSec)).toFixed(3)})`;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  // 文字（テロップの下）。登場が収まってから、ふわっと出す（走る猫・飛ぶテロップと重ならないように）
+  const textA = Math.min(1, Math.max(0, (t - land) / 0.4));
+  ctx.globalAlpha = textA;
   text(ctx, 'ガトリングを担いだマンチカンの2Dサバイバル', w / 2, L.subY, '14px sans-serif', '#ddd', 'center');
   text(ctx, `ハイスコア ${game.hiscore}`, w / 2, L.hiscoreY, '14px sans-serif', '#fff', 'center');
+  ctx.globalAlpha = 1;
 
   // ボタン（猫の下）
   game.buttons = buttonLayout(w, h, [
@@ -598,8 +674,43 @@ const Sound = {
     o.start(t0);
     o.stop(t0 + dur);
   },
+  // ノイズの音（風・土・衝撃）。type は filter の種類。f0→f1 へ周波数を動かす（風の音など）
+  noise(dur, vol, type, f0, f1 = f0, delay = 0) {
+    if (!this.enabled || !this.ac) return;
+    const ac = this.ac;
+    const t0 = ac.currentTime + delay;
+    const len = Math.max(1, Math.floor(ac.sampleRate * dur));
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    const f = ac.createBiquadFilter();
+    f.type = type;
+    f.frequency.setValueAtTime(f0, t0);
+    if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f).connect(g).connect(ac.destination);
+    src.start(t0);
+    src.stop(t0 + dur);
+  },
   play(name) {
     switch (name) {
+      // タイトルの登場（走り・撃ち出し・飛翔・着地）
+      case 'titleWind': this.noise(0.9, 0.03, 'bandpass', 700, 2200); break;          // 風切り
+      case 'titleStep': this.noise(0.05, 0.035, 'lowpass', 420); break;              // 足音（軽く）
+      case 'titleShot':                                                              // ガトリングの発射（短い衝撃）
+        this.noise(0.1, 0.07, 'highpass', 1600, 400);
+        this.tone(180, 0.08, 'square', 0.035, 60);
+        break;
+      case 'titleRatchet': this.noise(0.03, 0.025, 'highpass', 2600); break;         // 連射の細かい音
+      case 'titleWhoosh': this.noise(0.6, 0.05, 'bandpass', 300, 3000); break;       // テロップが飛び出す
+      case 'titleLand':                                                              // 着地（ドン）
+        this.tone(110, 0.25, 'sine', 0.12, 40);
+        this.noise(0.12, 0.06, 'lowpass', 400);
+        break;
       case 'shot': {
         // 連射の音は間引く（連射が速いと音が潰れるため）
         const now = performance.now();
