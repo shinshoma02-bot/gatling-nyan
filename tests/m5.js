@@ -127,6 +127,28 @@ function check(name, ok, detail = '') {
   await page.waitForTimeout(50);
   await page.screenshot({ path: path.join(outDir, 'm5-title-settled.png') });   // テロップが収まった後
 
+  // ---- 飛翔: 奥→手前の順に絵が替わり、行き過ぎて戻り、最後は中央に収まる ----
+  const pose = await page.evaluate(() => {
+    const L = titleLayout(390, 844);
+    const M = L.muzzle;
+    const samples = [];
+    for (let lt = 0; lt <= CONFIG.title.flySec + 1e-9; lt += 0.01) samples.push(telopPose(lt, L, M));
+    const seq = [];
+    for (const s2 of samples) if (seq[seq.length - 1] !== s2.which) seq.push(s2.which);
+    const end = samples[samples.length - 1];
+    return { seq, start: samples[0].scale, max: Math.max(...samples.map((s2) => s2.scale)), end: end.scale, x: end.x, y: end.y, cx: L.telop.cx, cy: L.telop.cy };
+  });
+  check('飛翔: 奥→手前の順に絵が替わり、最後は収まる', pose.seq.join('>') === 'fly-3>fly-2>fly-1>final', pose.seq.join('>'));
+  check('飛翔: 奥の小さい状態から、行き過ぎて戻る', pose.start < 0.2 && pose.max > 1.02 && Math.abs(pose.end - 1) < 1e-6, `start=${pose.start.toFixed(2)} max=${pose.max.toFixed(3)} end=${pose.end}`);
+  check('飛翔: 最後は画面の中央に収まる', Math.abs(pose.x - pose.cx) < 0.5 && Math.abs(pose.y - pose.cy) < 0.5, `x=${pose.x.toFixed(1)} y=${pose.y.toFixed(1)}`);
+  // 飛翔中の1枚（描画を止めて、テロップが手前へ飛んでいる時の姿を残す）
+  await page.evaluate(() => { game.frozen = true; game.screen = 'title'; game.titleT = CONFIG.title.launchSec + 0.5; game.simulate(0.001); });
+  await page.waitForTimeout(80);
+  await page.screenshot({ path: path.join(outDir, 'm5-title-flying.png') });
+  await page.evaluate(() => { game.frozen = false; });
+  const titleAgain = await page.evaluate(() => { game.titleT = 5; doAction('title'); return { t: game.titleT, screen: game.screen }; });
+  check('タイトルに戻ると登場アニメを最初から再生する', titleAgain.t === 0 && titleAgain.screen === 'title', JSON.stringify(titleAgain));
+
   check('起動・操作でエラーなし', errors.length === 0, errors.join(' | '));
   await browser.close();
   console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILED`);
