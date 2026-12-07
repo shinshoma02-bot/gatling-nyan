@@ -144,7 +144,7 @@ class Input {
       ctx.fill();
       ctx.globalAlpha = 0.9;
       ctx.fillStyle = '#1b1020';
-      ctx.font = 'bold 18px sans-serif';
+      ctx.font = `${FONT_BODY} 18px ${FONT_STACK}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('撃つ', cx, cy);
@@ -258,16 +258,29 @@ function mixColor(a, b, t) {
   return `rgb(${m[0]},${m[1]},${m[2]})`;
 }
 
+// HUDの下敷き（明るい床・ラグの上でも文字が読めるように、薄い暗い角丸の帯）
+function hudPanel(ctx, x, y, w, h) {
+  ctx.save();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(8,6,20,0.32)';
+  roundRectPath(ctx, x, y, w, h, 10);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawHud(ctx, game, w, h) {
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.7)';
   ctx.shadowBlur = 4;
+  // 左上（時間・HP・熱ゲージ）と右上（スコア・撃破・経験値）の下敷き。配置は変えない
+  hudPanel(ctx, 6, 6, Math.min(260, w * 0.4) + 20, 112);
+  hudPanel(ctx, w - 240, 6, 234, 74);
 
   // 残り時間（10:00から減る）
   const left = Math.max(0, Math.ceil(CONFIG.timeLimit - game.time));
   const mm = String(Math.floor(left / 60)).padStart(2, '0');
   const ss = String(left % 60).padStart(2, '0');
-  outlinedText(ctx, `${mm}:${ss}`, 16, 12, 'bold 22px sans-serif');
+  outlinedText(ctx, `${mm}:${ss}`, 16, 12, `${FONT_NUM} 22px ${FONT_STACK}`);
 
   // 体力バー
   const p = game.player;
@@ -289,18 +302,18 @@ function drawHud(ctx, game, w, h) {
   ctx.strokeStyle = '#fff';
   ctx.lineWidth = 1.5;
   ctx.strokeRect(barX, by, barW, bh);
-  text(ctx, `HP ${Math.ceil(Math.max(0, p.hp))} / ${p.maxHp}`, barX, by + bh + 3, '12px sans-serif');
+  outlinedText(ctx, `HP ${Math.ceil(Math.max(0, p.hp))} / ${p.maxHp}`, barX, by + bh + 3, `${FONT_NUM} 12px ${FONT_STACK}`);
 
   // ガトリングの熱ゲージ（弾帯）
   const g = p.gatling;
   const gy = by + bh + 26;
   if (g.overheated) {
     drawHeatBelt(ctx, bx, gy, bw, bh, g.overheatLeft / g.overheatLength(), true);
-    text(ctx, `オーバーヒート 残り ${g.overheatLeft.toFixed(1)} 秒`, bx, gy + bh + 3, '12px sans-serif');
+    outlinedText(ctx, `オーバーヒート 残り ${g.overheatLeft.toFixed(1)} 秒`, bx, gy + bh + 3, `${FONT_NUM} 12px ${FONT_STACK}`);
   } else {
     drawHeatBelt(ctx, bx, gy, bw, bh, g.spin, false);
     const r = g.firing || g.spin > 0 ? g.rate().toFixed(1) : '0.0';
-    text(ctx, `連射 ${r} 発/秒`, bx, gy + bh + 3, '12px sans-serif');
+    outlinedText(ctx, `連射 ${r} 発/秒`, bx, gy + bh + 3, `${FONT_NUM} 12px ${FONT_STACK}`);
   }
   // オーバーヒートの始まりは熱ゲージを白く点滅させる（撃てない状態に入った合図）
   if (Feedback.heatBlinkOn()) {
@@ -310,8 +323,8 @@ function drawHud(ctx, game, w, h) {
 
   // 右上: スコア・撃破数・レベル
   const rx = w - 16;
-  outlinedText(ctx, `スコア ${game.score()}`, rx, 12, 'bold 20px sans-serif', '#fff', 'right');
-  outlinedText(ctx, `撃破 ${game.enemies.kills}　Lv ${game.level}`, rx, 40, 'bold 13px sans-serif', '#fff', 'right');
+  outlinedText(ctx, `スコア ${game.score()}`, rx, 12, `${FONT_NUM} 20px ${FONT_STACK}`, '#fff', 'right');
+  outlinedText(ctx, `撃破 ${game.enemies.kills}　Lv ${game.level}`, rx, 40, `${FONT_NUM} 13px ${FONT_STACK}`, '#fff', 'right');
   const xw = 160;
   const xy = 62;
   ctx.fillStyle = 'rgba(0,0,0,0.5)';
@@ -329,7 +342,7 @@ function drawHud(ctx, game, w, h) {
     ctx.fillRect(sx, sy, 170, 30);
     ctx.strokeStyle = '#fff';
     ctx.strokeRect(sx, sy, 170, 30);
-    text(ctx, `${CONFIG.sub[s.type].name} Lv${s.lv}`, sx + 8, sy + 8, '13px sans-serif');
+    text(ctx, `${CONFIG.sub[s.type].name} Lv${s.lv}`, sx + 8, sy + 8, `${FONT_BODY} 13px ${FONT_STACK}`);
     sx += 180;
   }
 
@@ -345,7 +358,7 @@ function drawHud(ctx, game, w, h) {
     ctx.fillRect(bx2, 12, bbw * Math.max(0, boss.hp) / boss.maxHp, 14);
     ctx.strokeStyle = '#fff';
     ctx.strokeRect(bx2, 12, bbw, 14);
-    text(ctx, CONFIG.enemies.boss.name, w / 2, 30, 'bold 13px sans-serif', '#fff', 'center');
+    text(ctx, CONFIG.enemies.boss.name, w / 2, 30, `${FONT_BODY} 13px ${FONT_STACK}`, '#fff', 'center');
   }
   ctx.restore();
 }
@@ -356,7 +369,7 @@ const BTN_COLORS = {
   primary: { top: '#ffd34e', lip: '#b9770e', text: '#2a1600', stroke: '#fff6d0' },
   normal: { top: '#3c4466', lip: '#232943', text: '#ffffff', stroke: '#07080f' },
 };
-const BTN_FONT = 'bold 18px "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", sans-serif';
+const BTN_FONT = `${FONT_BODY} 18px ${FONT_STACK}`;
 
 // 押した直後の沈み具合: 1（いちばん沈む）→ 0（元の高さ）。押してから pressMs で0になる
 function pressAmount(pressedAt) {
@@ -716,8 +729,8 @@ function drawTitle(ctx, game, w, h) {
   // 文字（テロップの下）。登場が収まってから、ふわっと出す（走る猫・飛ぶテロップと重ならないように）
   const textA = easeOut((t - land) / T.textFadeSec);
   ctx.globalAlpha = textA;
-  text(ctx, 'ガトリングを担いだマンチカンの2Dサバイバル', w / 2, L.subY, '14px sans-serif', '#ddd', 'center');
-  text(ctx, `ハイスコア ${game.hiscore}`, w / 2, L.hiscoreY, '14px sans-serif', '#fff', 'center');
+  text(ctx, 'ガトリングを担いだマンチカンの2Dサバイバル', w / 2, L.subY, `${FONT_BODY} 14px ${FONT_STACK}`, '#ddd', 'center');
+  text(ctx, `ハイスコア ${game.hiscore}`, w / 2, L.hiscoreY, `${FONT_BODY} 14px ${FONT_STACK}`, '#fff', 'center');
   ctx.globalAlpha = 1;
 
   // ボタン（猫の下）。登場が終わるまでは出さず、押せない（その間のタップはスキップになる）
@@ -741,7 +754,7 @@ function drawTitle(ctx, game, w, h) {
     '（指を離すと自動ねらいに戻る）',
   ];
   help.forEach((line, i) => {
-    text(ctx, line, w / 2, h - 140 + i * 16, '13px sans-serif', '#ccc', 'center');
+    text(ctx, line, w / 2, h - 140 + i * 16, `${FONT_BODY} 13px ${FONT_STACK}`, '#ccc', 'center');
   });
   ctx.restore();
 }
@@ -813,18 +826,18 @@ function drawEnd(ctx, game, w, h) {
   const headY = top + s + 6;
   fadeIn(appear(0), () => {
     outlinedText(ctx, cleared ? 'クリア！' : 'やられた…', w / 2, headY,
-      `bold ${cleared ? 40 : 36}px sans-serif`, cleared ? '#ffd34e' : '#9fb0d0', 'center');
+      `${FONT_HEAD} ${cleared ? 40 : 36}px ${FONT_STACK}`, cleared ? '#ffd34e' : '#9fb0d0', 'center');
   });
   const line = cleared ? (game.bossDown ? 'ボスを倒した！' : '10分、生き残った！') : 'もう一度、がんばろう';
   fadeIn(appear(80), () => {
-    outlinedText(ctx, line, w / 2, headY + 46, 'bold 16px sans-serif', '#eef0fb', 'center');
+    outlinedText(ctx, line, w / 2, headY + 46, `${FONT_BODY} 16px ${FONT_STACK}`, '#eef0fb', 'center');
   });
 
   // 結果の数字（大きく・縁取り）
   const scoreY = headY + 76;
   fadeIn(appear(160), () => {
-    outlinedText(ctx, 'スコア', w / 2, scoreY, 'bold 15px sans-serif', '#ccd3ee', 'center');
-    outlinedText(ctx, String(game.score()), w / 2, scoreY + 20, 'bold 52px sans-serif', '#ffffff', 'center');
+    outlinedText(ctx, 'スコア', w / 2, scoreY, `${FONT_BODY} 15px ${FONT_STACK}`, '#ccd3ee', 'center');
+    outlinedText(ctx, String(game.score()), w / 2, scoreY + 20, `${FONT_NUM} 52px ${FONT_STACK}`, '#ffffff', 'center');
   });
 
   // 撃破数・生きた時間（左右に並べる）
@@ -834,8 +847,8 @@ function drawEnd(ctx, game, w, h) {
       [w / 2 - 110, '撃破', String(game.enemies.kills)],
       [w / 2 + 110, '生きた時間', mmss],
     ]) {
-      outlinedText(ctx, label, cx, statY, 'bold 14px sans-serif', '#ccd3ee', 'center');
-      outlinedText(ctx, value, cx, statY + 18, 'bold 30px sans-serif', '#ffffff', 'center');
+      outlinedText(ctx, label, cx, statY, `${FONT_BODY} 14px ${FONT_STACK}`, '#ccd3ee', 'center');
+      outlinedText(ctx, value, cx, statY + 18, `${FONT_NUM} 30px ${FONT_STACK}`, '#ffffff', 'center');
     }
   });
 
@@ -843,9 +856,9 @@ function drawEnd(ctx, game, w, h) {
   const recY = statY + 66;
   fadeIn(appear(320), () => {
     if (game.newRecord) {
-      outlinedText(ctx, '★ 新記録！', w / 2, recY, 'bold 24px sans-serif', '#ffd34e', 'center');
+      outlinedText(ctx, '★ 新記録！', w / 2, recY, `${FONT_HEAD} 24px ${FONT_STACK}`, '#ffd34e', 'center');
     } else {
-      outlinedText(ctx, `ハイスコア ${game.hiscore}`, w / 2, recY, 'bold 16px sans-serif', '#dde2f4', 'center');
+      outlinedText(ctx, `ハイスコア ${game.hiscore}`, w / 2, recY, `${FONT_BODY} 16px ${FONT_STACK}`, '#dde2f4', 'center');
     }
   });
   // 大のキラキラ: 新記録の時は記録の文字、クリアの時は見出しの上から（一度だけ）

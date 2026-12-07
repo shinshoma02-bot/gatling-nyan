@@ -285,3 +285,10 @@ const CONFIG = {
     },
   },
 };
+
+// フォント（3役）: 見出し＝一番太い、本文＝丸い太字、数字＝濃く太い。
+// Webフォントが読めない環境では、後ろの候補（今のフォント）に落ちる
+const FONT_STACK = '"M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", sans-serif';
+const FONT_HEAD = 900;
+const FONT_BODY = 700;
+const FONT_NUM = 800;

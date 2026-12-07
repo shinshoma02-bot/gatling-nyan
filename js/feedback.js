@@ -112,7 +112,7 @@ const Feedback = {
   drawPopups(ctx) {
     const G = CONFIG.feedback.small;
     ctx.save();
-    ctx.font = `bold ${G.popupSize}px sans-serif`;
+    ctx.font = `${FONT_BODY} ${G.popupSize}px ${FONT_STACK}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';

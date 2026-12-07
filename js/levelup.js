@@ -287,7 +287,7 @@ function drawLevelUp(ctx, game, w, h) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#ffd34e';
-  ctx.font = 'bold 26px sans-serif';
+  ctx.font = `${FONT_HEAD} 26px ${FONT_STACK}`;
   const rects = levelUpCards(w, h, choices.length);
   const headY = rects.length && rects[0].compact ? rects[0].y - 34 : h / 2 - 130;
   ctx.fillText(`レベルアップ！ Lv ${game.level}`, w / 2, headY);
@@ -321,7 +321,7 @@ function drawLevelUp(ctx, game, w, h) {
 
     // 番号（キーの 1〜3）
     ctx.fillStyle = '#fff';
-    ctx.font = 'bold 14px sans-serif';
+    ctx.font = `${FONT_NUM} 14px ${FONT_STACK}`;
     ctx.textAlign = 'left';
     ctx.fillText(`${i + 1}`, r.x + 12, r.y + 14);
     ctx.textAlign = 'center';
@@ -330,24 +330,24 @@ function drawLevelUp(ctx, game, w, h) {
       // 広い画面: アイコン → 強化名（大きく）→ 効果 → 今のレベル
       drawUpgradeIcon(ctx, c.id, r.x + r.w / 2, r.y + 52, 26);
       ctx.fillStyle = '#fff';
-      ctx.font = 'bold 19px sans-serif';
+      ctx.font = `${FONT_BODY} 19px ${FONT_STACK}`;
       ctx.fillText(c.name, r.x + r.w / 2, r.y + 100);
-      ctx.font = '14px sans-serif';
+      ctx.font = `${FONT_BODY} 14px ${FONT_STACK}`;
       wrapText(ctx, c.desc, r.x + r.w / 2, r.y + 124, r.w - 28, 18);
       ctx.fillStyle = accent;
-      ctx.font = 'bold 13px sans-serif';
+      ctx.font = `${FONT_BODY} 13px ${FONT_STACK}`;
       ctx.fillText(lvl.text, r.x + r.w / 2, r.y + r.h - 20);
     } else {
       // 狭い画面: アイコン（左）→ 強化名 → 効果 → 今のレベル
       drawUpgradeIcon(ctx, c.id, r.x + 52, r.y + r.h / 2, 24);
       ctx.textAlign = 'left';
       ctx.fillStyle = '#fff';
-      ctx.font = 'bold 18px sans-serif';
+      ctx.font = `${FONT_BODY} 18px ${FONT_STACK}`;
       ctx.fillText(c.name, r.x + 88, r.y + 24);
-      ctx.font = '13px sans-serif';
+      ctx.font = `${FONT_BODY} 13px ${FONT_STACK}`;
       wrapText(ctx, c.desc, r.x + 88, r.y + 46, r.w - 100, 16);
       ctx.fillStyle = accent;
-      ctx.font = 'bold 12px sans-serif';
+      ctx.font = `${FONT_BODY} 12px ${FONT_STACK}`;
       ctx.fillText(lvl.text, r.x + 88, r.y + r.h - 18);
       ctx.textAlign = 'center';
     }
