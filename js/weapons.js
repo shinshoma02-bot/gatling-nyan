@@ -17,6 +17,32 @@ function upgradeEffects(n) {
   };
 }
 
+// 角度の差を −π〜π に収める
+function wrapAngle(a) {
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}
+
+// 手動ねらい（角度 manualAim）から、吸着先の敵の角度を返す。いなければ null
+// 条件: 射程内・ねらいから ±coneDeg の中・その中で一番近い敵
+function aimAssistAngle(origin, manualAim, enemies) {
+  const A = CONFIG.gatling.aimAssist;
+  const cone = (A.coneDeg * Math.PI) / 180;
+  let best = null;
+  let bestD = Infinity;
+  for (const e of enemies) {
+    if (e.dead) continue;
+    const dx = e.x - origin.x;
+    const dy = e.y - origin.y;
+    const d = Math.hypot(dx, dy);
+    if (d > CONFIG.gatling.range || d >= bestD) continue;
+    const ang = Math.atan2(dy, dx);
+    if (Math.abs(wrapAngle(ang - manualAim)) > cone) continue;
+    best = ang;
+    bestD = d;
+  }
+  return best;
+}
+
 class Gatling {
   // n: 強化の取った回数（player.up.n と同じオブジェクトを共有する）
   constructor(n = {}) {
@@ -32,6 +58,7 @@ class Gatling {
     this.firing = false;
     this.hasTarget = false; // 射程内に敵がいるか（猫の向きを決める）
     this.manual = false;    // 手動ねらい中か
+    this.assistTo = null;   // 手動ねらいの吸着先の角度（吸着先がいなければ null）。main.js が毎フレーム決める
     this.shots = 0;         // 撃った総数（テスト・HUD用）
     this.soundCd = 0;       // 発射音の間引き（音を出す側で使う）
   }
@@ -111,7 +138,12 @@ class Gatling {
     const m = origin.muzzlePos
       ? origin.muzzlePos()
       : { x: origin.x + Math.cos(this.aim) * 40, y: origin.y + Math.sin(this.aim) * 40 };
-    bullets.push(new Bullet(m.x, m.y, this.aim, upgradeEffects(this.n)));
+    // 手動ねらいで吸着先がいれば、弾の向きをそっと寄せる（いなければ、ねらいの方向へまっすぐ）
+    let angle = this.aim;
+    if (this.manual && this.assistTo !== null) {
+      angle = this.aim + wrapAngle(this.assistTo - this.aim) * CONFIG.gatling.aimAssist.strength;
+    }
+    bullets.push(new Bullet(m.x, m.y, angle, upgradeEffects(this.n)));
     this.shots += 1;
   }
 

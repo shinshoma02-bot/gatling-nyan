@@ -747,6 +747,28 @@ function drawTitle(ctx, game, w, h) {
 }
 
 // 終わりの画面（ゲームオーバー・クリア）
+// ねらいのガイド: 手動ねらいで撃っている間だけ、猫からねらいの方向へ薄い点線を短く出す
+function aimGuideOn(p) {
+  return p.gatling.manual && p.gatling.firing;
+}
+
+// ワールドの座標で描く（猫の中心から、ねらいの方向へ）
+function drawAimGuide(ctx, p) {
+  if (!aimGuideOn(p)) return;
+  const a = p.gatling.aim;
+  const len = CONFIG.gatling.aimGuideLen;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,240,200,0.45)';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.setLineDash([5, 7]);
+  ctx.beginPath();
+  ctx.moveTo(p.x + Math.cos(a) * 36, p.y + Math.sin(a) * 36);
+  ctx.lineTo(p.x + Math.cos(a) * (36 + len), p.y + Math.sin(a) * (36 + len));
+  ctx.stroke();
+  ctx.restore();
+}
+
 // 終わりの画面（クリア／ゲームオーバー）。猫の絵は既存の絵を使う
 // 出現: 見出し → 結果の数字 → 数・記録 → ボタンの順に、イーズアウトで少しずつ出す
 function drawEnd(ctx, game, w, h) {

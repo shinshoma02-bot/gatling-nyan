@@ -135,7 +135,9 @@ function update(dt) {
   // 2. ガトリング: 射程内で最も近い敵をねらって撃つ
   const target = game.enemies.nearest(p.x, p.y, CONFIG.gatling.range);
   const shotsBefore = p.gatling.shots;
-  p.gatling.update(dt, target, p, game.bullets, input.fire(), manualAimFrom(p));
+  const manualAim = manualAimFrom(p);
+  p.gatling.assistTo = manualAim === null ? null : aimAssistAngle(p, manualAim, game.enemies.list);
+  p.gatling.update(dt, target, p, game.bullets, input.fire(), manualAim);
   p.fx.update(dt, p, p.gatling.shots - shotsBefore); // 銃口フラッシュ・硝煙
   if (p.gatling.shots !== game.lastShots) {
     game.lastShots = p.gatling.shots;
@@ -271,6 +273,7 @@ function render() {
     game.player.draw(ctx);
     game.player.fx.draw(ctx, game.player);
   }
+  drawAimGuide(ctx, game.player);
   Feedback.drawWorld(ctx);
 
   // 画面座標の物（HUD・仮想スティック・3択・終わりの画面）
