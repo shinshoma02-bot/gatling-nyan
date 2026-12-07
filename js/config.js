@@ -236,4 +236,21 @@ const CONFIG = {
 
   // スタンプ作者ページ（導線）
   lineUrl: 'https://store.line.me/stickershop/author/1717696/ja',
+  // 演出だけの数値（ゲームの数値・難しさには影響しない）
+  feedback: {
+    popupLifeSec: 0.5,      // ダメージの数字が消えるまで
+    popupRisePx: 22,        // 数字が浮かぶ高さ
+    popupSize: 13,          // 数字の大きさ（小さく・短く）
+    popupMax: 16,           // 同時に出す数字の上限（多い時は古いものから消す）
+    hurtSec: 0.35,          // 被ダメの画面の端の赤
+    hurtAlpha: 0.5,
+    hpBlinkSec: 0.5,        // HPバーの点滅時間
+    hpBlinkHz: 12,
+    sparkCount: 14,         // レベルアップのキラキラの数
+    sparkLifeSec: 0.7,
+    flashSec: 0.25,         // レベルアップの一瞬の明るさ
+    flashAlpha: 0.35,
+    heatBlinkSec: 1.2,      // オーバーヒート開始時の熱ゲージの点滅
+    heatBlinkHz: 6,
+  },
 };

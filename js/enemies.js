@@ -21,6 +21,7 @@ class Rat {
     if (this.dead) return;
     this.hp -= amount;
     this.flash = 0.08;
+    Feedback.hit(this.x, this.y - 26, amount);
     if (this.hp <= 0) this.dead = true;
   }
 
@@ -121,6 +122,7 @@ class Boss {
     if (this.dead) return;
     this.hp -= amount;
     this.flash = 0.08;
+    Feedback.hit(this.x, this.y - 26, amount);
     if (this.hp <= 0) this.dead = true;
   }
 

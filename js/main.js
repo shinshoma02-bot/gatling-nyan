@@ -106,6 +106,7 @@ function newRun() {
   game.lastHp = game.player.hp;
   game.buttons = [];
   game.ended = false;
+  Feedback.reset();
 }
 newRun();
 game.screen = 'title';
@@ -137,6 +138,7 @@ function update(dt) {
   if (p.gatling.overheatCount !== game.lastOverheats) {
     game.lastOverheats = p.gatling.overheatCount;
     Sound.play('overheat');
+    Feedback.overheatStart();
   }
 
   // 3. 毛玉・サブ武器・敵
@@ -153,7 +155,7 @@ function update(dt) {
   game.snacks = game.snacks.filter((s) => !s.dead);
 
   // 5. 体力の減りと、レベルアップ・終わりの判定
-  if (p.hp < game.lastHp) Sound.play('hurt');
+  if (p.hp < game.lastHp) { Sound.play('hurt'); Feedback.hurt(); }
   game.lastHp = p.hp;
   if (p.hp <= 0) {
     p.hp = 0;
@@ -168,6 +170,7 @@ function update(dt) {
     game.pendingLevels -= 1;
     game.levelUp = { choices: buildChoices(game) };
     Sound.play('levelup');
+    Feedback.levelUp(p.x, p.y - 40);
   }
 }
 
@@ -255,9 +258,11 @@ function render() {
   game.subs.draw(ctx, game.player);
   game.player.draw(ctx);
   game.player.fx.draw(ctx, game.player);
+  Feedback.drawWorld(ctx);
 
   // 画面座標の物（HUD・仮想スティック・3択・終わりの画面）
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  Feedback.drawScreen(ctx, screenW, screenH);
   input.drawControls(ctx, screenW, screenH);
   drawHud(ctx, game, screenW, screenH);
   if (game.levelUp) drawLevelUp(ctx, game, screenW, screenH);
@@ -316,7 +321,10 @@ function frame(now) {
   // タブ切り替え直後などの大きな時間差は0.1秒までに抑える
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
-  if (!game.frozen) game.simulate(dt * CONFIG.timeScale);
+  if (!game.frozen) {
+    game.simulate(dt * CONFIG.timeScale);
+    Feedback.update(dt);
+  }
   // 3択の押した反応が終わったら、選ぶ
   if (game.levelUp && game.levelUp.pressAt && performance.now() - game.levelUp.pressAt >= CONFIG.ui.pressMs) {
     game.chooseUpgrade(game.levelUp.pressI);

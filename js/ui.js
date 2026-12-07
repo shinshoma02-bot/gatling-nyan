@@ -284,7 +284,7 @@ function drawHud(ctx, game, w, h) {
   drawPawIcon(ctx, pawC, by + bh / 2, 22, low ? '#e05050' : '#ffb3d1');
   ctx.fillStyle = 'rgba(0,0,0,0.5)';
   ctx.fillRect(barX, by, barW, bh);
-  ctx.fillStyle = low ? '#e05050' : '#6fd36f';
+  ctx.fillStyle = Feedback.hpBlinkOn() ? '#ffffff' : low ? '#e05050' : '#6fd36f';
   ctx.fillRect(barX, by, barW * Math.min(1, Math.max(0, p.hp) / p.maxHp), bh);
   ctx.strokeStyle = '#fff';
   ctx.lineWidth = 1.5;
@@ -301,6 +301,11 @@ function drawHud(ctx, game, w, h) {
     drawHeatBelt(ctx, bx, gy, bw, bh, g.spin, false);
     const r = g.firing || g.spin > 0 ? g.rate().toFixed(1) : '0.0';
     text(ctx, `連射 ${r} 発/秒`, bx, gy + bh + 3, '12px sans-serif');
+  }
+  // オーバーヒートの始まりは熱ゲージを白く点滅させる（撃てない状態に入った合図）
+  if (Feedback.heatBlinkOn()) {
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.fillRect(bx, gy, bw, bh);
   }
 
   // 右上: スコア・撃破数・レベル
@@ -826,7 +831,10 @@ const Sound = {
         this.tone(659, 0.1, 'square', 0.05, null, 0.1);
         this.tone(784, 0.2, 'square', 0.05, null, 0.2);
         break;
-      case 'overheat': this.tone(300, 0.5, 'sawtooth', 0.06, 70); break;
+      case 'overheat': // 短い警告音（ピッ・ピッ）
+        this.tone(880, 0.07, 'square', 0.05);
+        this.tone(880, 0.07, 'square', 0.05, null, 0.12);
+        break;
       case 'boss': this.tone(70, 0.6, 'sawtooth', 0.08, 40); break;
       case 'clear':
         this.tone(523, 0.15, 'triangle', 0.07);
