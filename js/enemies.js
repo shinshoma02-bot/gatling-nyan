@@ -14,20 +14,39 @@ class Rat {
     this.flash = 0;          // 被弾時に白く光る残り秒数
     this.phase = Math.random() * 10;
     this.walkT = Math.random(); // 歩行コマ送りの時間（秒）。動いている間だけ進む（止まれば同じコマのまま）
+    this.kx = 0;             // ノックバックの押し幅（px/コマ。毛玉の向きに下がって、減衰する）
+    this.ky = 0;
+    this.stopT = 0;          // ヒットストップ（凍結）の残り時間
     this.featherCd = 0;      // 猫じゃらしに触れた後の待ち時間
     this.dead = false;
   }
 
-  takeDamage(amount) {
+  // dirX, dirY: 毛玉が飛んできた向き（単位ベクトル）。ノックバックは、ネズミ・早ネズミだけ
+  takeDamage(amount, dirX = 0, dirY = 0) {
     if (this.dead) return;
     this.hp -= amount;
     this.flash = CONFIG.feedback.small.enemyFlashSec;
     Feedback.hit(this.x, this.y - 26, amount);
+    const kb = CONFIG.enemies[this.kind].knockPx;
+    if (kb && (dirX || dirY)) {
+      this.kx = dirX * kb;
+      this.ky = dirY * kb;
+    }
     if (this.hp <= 0) this.dead = true;
   }
 
   // goal: 向かう先（猫、またはおとり）
   update(dt, goal, stage) {
+    // ノックバック: 毛玉の向きに押されて、だんだん弱まる（1コマ＝1/60秒で数える）
+    if (this.kx || this.ky) {
+      const f = dt * 60;
+      this.x += this.kx * f;
+      this.y += this.ky * f;
+      const dec = Math.pow(CONFIG.enemies[this.kind].knockDecay, f);
+      this.kx *= dec;
+      this.ky *= dec;
+      if (Math.hypot(this.kx, this.ky) < 0.01) { this.kx = 0; this.ky = 0; }
+    }
     const dx = goal.x - this.x;
     const dy = goal.y - this.y;
     const d = Math.hypot(dx, dy) || 1;
@@ -84,10 +103,17 @@ class Boss {
     this.radius = c.radius;
     this.hp = c.hp;
     this.maxHp = c.hp;
-    this.phase = 'approach';
-    this.phaseLeft = 2.0;
-    this.dirX = 0;
+    this.phase = 'approach';   // approach（近づく）→ windup（予備動作）→ charge（突撃）→ rest（休み）
+    this.phaseLeft = c.approachSec;
+    this.dirX = 0;             // 突撃の向き（予備動作の始めに決めて、固定する）
     this.dirY = 0;
+    this.charges = 0;          // 今の突撃の連続数（第2フェーズは2連続まで）
+    this.rage = false;         // 第2フェーズ（HPが半分を切ったら入る）
+    this.rageT = 0;            // 移行の時の赤い脈打ちの残り時間
+    this.clock = 0;            // 脈打ちの時計（見た目だけ）
+    this.stopT = 0;            // ヒットストップ（毛玉が当たった時の凍結）の残り時間
+    this.lastGoalX = x;
+    this.lastGoalY = y;
     this.contactCd = 0;
     this.flash = 0;
     this.featherCd = 0;
@@ -99,7 +125,17 @@ class Boss {
     this.hp -= amount;
     this.flash = CONFIG.feedback.small.enemyFlashSec;
     Feedback.hit(this.x, this.y - 26, amount);
-    if (this.hp <= 0) this.dead = true;
+    if (this.hp <= 0) { this.dead = true; return; }
+    if (!this.rage && this.hp <= this.maxHp * CONFIG.enemies.boss.phase2.hpRatio) this.enterRage();
+  }
+
+  // 第2フェーズへの移行: 赤く脈打つ・小さく揺れる・音
+  enterRage() {
+    const p2 = CONFIG.enemies.boss.phase2;
+    this.rage = true;
+    this.rageT = p2.pulseSec;
+    Feedback.shake(p2.shakeSec, p2.shakePx);
+    Sound.play('rage');
   }
 
   // 突撃中かどうか（当たり判定・見た目で使う）
@@ -109,19 +145,26 @@ class Boss {
 
   update(dt, player, stage) {
     const c = CONFIG.enemies.boss;
+    const p2 = c.phase2;
+    this.clock += dt;
     this.phaseLeft -= dt;
+    this.rageT = Math.max(0, this.rageT - dt);
     this.contactCd = Math.max(0, this.contactCd - dt);
     this.flash = Math.max(0, this.flash - dt);
     this.featherCd = Math.max(0, this.featherCd - dt);
 
     if (this.phase === 'approach') {
-      // 猫の方へゆっくり近づく
+      // 猫の方へゆっくり近づく（第2フェーズは少し速い）
+      const sp = c.approachSpeed * (this.rage ? p2.approachSpeedMul : 1);
       const d = Math.hypot(player.x - this.x, player.y - this.y) || 1;
-      this.x += (player.x - this.x) / d * c.approachSpeed * dt;
-      this.y += (player.y - this.y) / d * c.approachSpeed * dt;
-      if (this.phaseLeft <= 0) this.setPhase('charge', c.chargeSec);
+      this.x += (player.x - this.x) / d * sp * dt;
+      this.y += (player.y - this.y) / d * sp * dt;
+      if (this.phaseLeft <= 0) this.startWindup(true);
+    } else if (this.phase === 'windup') {
+      // 予備動作: その場で止まって、予告の赤い帯を見せる（向きはもう変わらない）
+      if (this.phaseLeft <= 0) this.startCharge();
     } else if (this.phase === 'charge') {
-      // 突撃: 開始時の向きへまっすぐ
+      // 突撃: 予告した向きへまっすぐ（追尾しない）
       const nx = this.x + this.dirX * c.chargeSpeed * dt;
       const ny = this.y + this.dirY * c.chargeSpeed * dt;
       this.x = nx;
@@ -129,10 +172,16 @@ class Boss {
       stage.clampToPlayable(this);
       // 壁に当たった（押し戻された）か、時間が来たら突撃を終える
       const hitWall = this.x !== nx || this.y !== ny;
-      if (hitWall || this.phaseLeft <= 0) this.setPhase('rest', c.restSec);
+      if (hitWall || this.phaseLeft <= 0) {
+        if (this.rage && this.charges < p2.chargeCount) this.startWindup(false);  // 第2フェーズは連続で突っ込む
+        else this.setPhase('rest', c.restSec);
+      }
     } else {
       // 休み
-      if (this.phaseLeft <= 0) this.setPhase('approach', 2.0);
+      if (this.phaseLeft <= 0) {
+        this.charges = 0;
+        this.setPhase('approach', c.approachSec);
+      }
     }
     stage.pushOutOfObstacles(this);
     stage.clampToPlayable(this);
@@ -141,17 +190,26 @@ class Boss {
   setPhase(phase, sec) {
     this.phase = phase;
     this.phaseLeft = sec;
-    if (phase === 'charge') {
-      // 突撃の向きは、突撃を始めた瞬間の猫の方向で決める
-      this.dirX = this.lastGoalX - this.x;
-      this.dirY = this.lastGoalY - this.y;
-      const d = Math.hypot(this.dirX, this.dirY) || 1;
-      this.dirX /= d;
-      this.dirY /= d;
-    }
   }
 
-  // 吸い込み: 届く範囲のプレイヤーを少しずつ引き寄せる
+  // 予備動作の始まり: 今の猫の方向へ突撃する向きを決めて、固定する（fresh は新しい攻撃の始まり）
+  startWindup(fresh) {
+    const c = CONFIG.enemies.boss;
+    if (fresh) this.charges = 0;
+    const dx = this.lastGoalX - this.x;
+    const dy = this.lastGoalY - this.y;
+    const d = Math.hypot(dx, dy) || 1;
+    this.dirX = dx / d;
+    this.dirY = dy / d;
+    this.setPhase('windup', c.windupSec);
+  }
+
+  startCharge() {
+    this.charges += 1;
+    this.setPhase('charge', CONFIG.enemies.boss.chargeSec);
+  }
+
+  // 吸い込み: 届く範囲のプレイヤーを少しずつ引き寄せる（常に有効）
   suck(dt, player, stage) {
     const c = CONFIG.enemies.boss;
     const d = Math.hypot(this.x - player.x, this.y - player.y);
@@ -174,6 +232,8 @@ class Boss {
     ctx.ellipse(4, 8, r, r * 0.9, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+    // 予告（予備動作の間）: 突撃の経路の赤い帯・吸引の範囲の赤い円
+    if (this.phase === 'windup') this.drawTelegraph(ctx);
     // 吸い込みの輪（近くにいると見える）
     const d = Math.hypot(this.x - player.x, this.y - player.y);
     if (d < c.suctionRange) {
@@ -186,14 +246,57 @@ class Boss {
       ctx.stroke();
       ctx.restore();
     }
-    // 絵（真上から見た円盤）。被弾で白く光り、突撃中は赤く染まる
-    const filter = this.flash > 0 ? ART_FLASH : this.charging() ? ART_CHARGE : null;
+    // 第2フェーズ: 移行の時は赤く脈打つ。その後も薄く赤い光が残る
+    const pulsing = this.rageT > 0;
+    const beat = pulsing && Math.sin(this.clock * Math.PI * 2 * 3) > 0;   // 3Hz
+    if (this.rage) this.drawGlow(ctx, pulsing);
+    // 絵（真上から見た円盤）。被弾で白く光り、突撃中は赤く染まる。脈打ちの拍で赤く
+    const filter = this.flash > 0 ? ART_FLASH : this.charging() ? ART_CHARGE : beat ? ART_RAGE : null;
     if (!drawArt(ctx, ART.boss, this.x, this.y, r * 2.3, ART_ANCHORS.boss, { filter })) {
       ctx.fillStyle = '#3c4658';
       ctx.beginPath();
       ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  // 予告: 突撃の経路（赤い帯・突撃の長さ・ボスの幅）と、吸引の範囲（赤い円）。予備動作が進むほど濃くなる
+  drawTelegraph(ctx) {
+    const c = CONFIG.enemies.boss;
+    const prog = Math.min(1, Math.max(0, 1 - this.phaseLeft / c.windupSec));
+    const a = c.telegraphAlpha * (0.5 + 0.5 * prog);
+    const L = c.chargeSpeed * c.chargeSec;
+    const W = this.radius * 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, CONFIG.room.w, CONFIG.room.h);   // 部屋の中だけ描く
+    ctx.clip();
+    ctx.fillStyle = `rgba(255,50,50,${a * 0.5})`;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, c.suctionRange, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(Math.atan2(this.dirY, this.dirX));
+    ctx.fillStyle = `rgba(255,50,50,${a})`;
+    ctx.fillRect(0, -W / 2, L, W);
+    ctx.strokeStyle = `rgba(255,140,140,${Math.min(1, a * 2)})`;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(0, -W / 2, L, W);
+    ctx.restore();
+  }
+
+  // 第2フェーズの赤い光（移行の時は強く脈打つ）
+  drawGlow(ctx, pulsing) {
+    const p2 = CONFIG.enemies.boss.phase2;
+    const k = pulsing ? 0.5 + 0.5 * Math.sin(this.clock * Math.PI * 2 * 3) : 0;
+    const a = pulsing ? p2.glowAlpha * (0.4 + 0.6 * k) : p2.glowAlpha * 0.3;
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.fillStyle = `rgba(255,40,40,${a})`;
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius * 1.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
 }
@@ -279,6 +382,8 @@ class EnemyManager {
 
     for (const e of this.list) {
       if (e.dead) continue;
+      // ヒットストップ中は、動きも攻撃も止める（時間だけ減る）
+      if (e.stopT > 0) { e.stopT -= dt; continue; }
       if (e.kind === 'boss') {
         e.lastGoalX = player.x;
         e.lastGoalY = player.y;

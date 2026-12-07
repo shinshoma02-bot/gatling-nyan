@@ -104,12 +104,16 @@ const CONFIG = {
     rat: {
       name: 'ネズミ', hp: 20, speed: 90, radius: 14,
       walkFps: 8,                  // 歩行コマ送り（毎秒）。見た目だけの設定
+      knockPx: 3,                  // 毛玉が当たった時のノックバック（1コマあたりの押し幅・px）
+      knockDecay: 0.75,            // ノックバックの減衰（1コマごとにこの割合で残る）
       contactDamage: 8, contactCooldown: 0.5,
       xp: 1,                       // 倒したときのおやつ（経験値）
     },
     fast: {
       name: '早ネズミ', hp: 10, speed: 90 * 1.5, radius: 12,   // 速さ: ネズミの1.5倍
       walkFps: 13,                 // 走りのコマ送り（速いほど速く回す）。見た目だけの設定
+      knockPx: 3,                  // ノックバック（ネズミと同じ。大ネズミ・隊長・ボスには無い）
+      knockDecay: 0.75,
       contactDamage: 6, contactCooldown: 0.5,
       xp: 1,
     },
@@ -134,6 +138,18 @@ const CONFIG = {
       chargeCooldown: 0.8,    // 体当たりの間隔
       suctionRange: 280,      // 吸い込みが届く距離
       suctionPull: 70,        // 吸い込みの強さ（px/s）
+      approachSec: 2.0,       // 猫へ近づく時間（突撃の前）
+      windupSec: 0.6,         // 突撃の予備動作（赤い帯で予告。この間に向きを決めて固定する）
+      telegraphAlpha: 0.3,    // 予告の赤い帯・吸引の範囲の濃さ（予備動作の間）
+      phase2: {
+        hpRatio: 0.5,         // HPがこの割合を切ったら第2フェーズ
+        approachSpeedMul: 1.25, // 第2フェーズでは近づく速さが少し上がる
+        chargeCount: 2,       // 第2フェーズでは突撃が2連続（休みの前まで）
+        pulseSec: 1.2,        // 移行の時の赤い脈打ちの時間
+        glowAlpha: 0.35,      // 脈打ちの一番濃い所（後も薄く残る）
+        shakeSec: 0.3,        // 移行の時の小さな揺れ
+        shakePx: 4,
+      },
       xp: 100,
     },
   },
@@ -271,7 +287,7 @@ const CONFIG = {
       hpBlinkHz: 12,
       heatBlinkSec: 1.2,    // オーバーヒート開始時の熱ゲージの点滅
       heatBlinkHz: 6,
-      enemyFlashSec: 0.08,  // 毛玉が当たった敵が白く光る時間
+      enemyFlashSec: 0.03,  // 毛玉が当たった敵が白く光る時間（約2コマ）
       trailPoints: 4,       // 毛玉の軌跡（残像）の点の数（多いほど長い）
       trailAlpha: 0.35,     // 軌跡の一番濃い所の濃さ
     },
@@ -298,6 +314,7 @@ const CONFIG = {
       shakePx: 5,           // 揺れの最大の大きさ
       slowSec: 0.4,         // 隊長・ボス撃破のスロー（実時間）。ボス撃破はクリア画面も同じ時間だけ待つ
       slowScale: 0.35,      // スロー中の時間の速さ（0.35 = 35%の速さ）
+      hitStopMs: 15,        // 隊長・ボスに毛玉が当たった時の凍結（両者とも。10〜20msの範囲）
     },
   },
 };

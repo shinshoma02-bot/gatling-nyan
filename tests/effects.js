@@ -23,7 +23,7 @@ function check(name, ok, detail = '') {
   // 新しいプレイを始めて、時間を手で進める（テスト用に止める）
   await page.evaluate(() => { game.start(); game.frozen = true; game.enemies.list = []; });
 
-  // 1) 被ダメの白い点滅: 小のグレード（0.08秒）。毛玉が当たった敵だけ光る
+  // 1) 被ダメの白い点滅: 小のグレード（約0.03秒）。毛玉が当たった敵だけ光る
   const flash = await page.evaluate(() => {
     const r = new Rat(game.player.x + 200, game.player.y, 'rat');
     game.enemies.list = [r];          // 敵の時間で白い点滅が減るので、リストに入れて進める
@@ -31,13 +31,13 @@ function check(name, ok, detail = '') {
     r.takeDamage(3);
     const f0 = r.flash;
     const hpAfter = r.hp;
-    game.simulate(0.05);
+    game.simulate(0.02);
     const f1 = r.flash;
     game.enemies.list = [];
     return { f0, f1, cfg: CONFIG.feedback.small.enemyFlashSec, hp0, hpAfter, hp: CONFIG.enemies.rat.hp };
   });
-  check('1 被ダメで白く光る（0.08秒・小のグレード）', flash.f0 === 0.08 && flash.cfg === 0.08, `flash=${flash.f0}`);
-  check('1 光っている時間が過ぎると戻る', flash.f1 < flash.f0 && flash.f1 > 0, `after 0.05s=${flash.f1.toFixed(3)}`);
+  check('1 被ダメで白く光る（約0.03秒・小のグレード）', flash.f0 === 0.03 && flash.cfg === 0.03, `flash=${flash.f0}`);
+  check('1 光っている時間が過ぎると戻る', flash.f1 < flash.f0 && flash.f1 > 0, `after 0.02s=${flash.f1.toFixed(3)}`);
   check('1 ダメージの数字は変わらない（ネズミHP20のまま）', flash.hp === 20 && flash.hpAfter === 17);
 
   // 2) 撃破の破裂: 倒れた敵は少し膨らんでから消える。粒と星が飛ぶ。キル数・おやつは変わらない

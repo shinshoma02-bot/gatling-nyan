@@ -55,3 +55,4 @@ function drawArt(ctx, img, x, y, size, anchor, opt = {}) {
 // 白く光る（被弾）／赤く染める（突撃）の見た目
 const ART_FLASH = 'brightness(2.2)';
 const ART_CHARGE = 'sepia(1) saturate(5) hue-rotate(-50deg) brightness(0.95)';
+const ART_RAGE = 'sepia(1) saturate(8) hue-rotate(-45deg) brightness(0.85)';   // 第2フェーズの脈打ちの赤

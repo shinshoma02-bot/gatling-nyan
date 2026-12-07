@@ -169,6 +169,7 @@ class Bullet {
     this.hit = new Set();
     this.spin = Math.random() * Math.PI * 2; // 見た目の向きをばらつかせる
     this.trail = [];         // 残像用の過去の位置（見た目だけ）
+    this.stopT = 0;          // ヒットストップ（大物に当たった時の凍結）の残り時間
     this.dead = false;
   }
 
@@ -185,6 +186,7 @@ class Bullet {
   }
 
   update(dt, stage, enemies) {
+    if (this.stopT > 0) { this.stopT -= dt; return; }   // ヒットストップ中は止まる
     // 残像（軌跡）用に、動く前の位置を覚えておく（見た目だけに使う）
     this.trail.push({ x: this.x, y: this.y });
     if (this.trail.length > CONFIG.feedback.small.trailPoints) this.trail.shift();
@@ -207,7 +209,14 @@ class Bullet {
       const d = Math.hypot(e.x - this.x, e.y - this.y);
       if (d < e.radius + this.radius) {
         this.hit.add(e);
-        e.takeDamage(this.damage);
+        const sp = Math.hypot(this.vx, this.vy) || 1;
+        e.takeDamage(this.damage, this.vx / sp, this.vy / sp);   // 向きは毛玉の飛ぶ向き（ノックバック用）
+        // 隊長・ボスに当たった時だけ、当たった両者を一瞬凍結（ヒットストップ）
+        if (e.kind === 'captain' || e.kind === 'boss') {
+          const s = CONFIG.feedback.large.hitStopMs / 1000;
+          this.stopT = s;
+          e.stopT = Math.max(e.stopT || 0, s);
+        }
         if (this.chainMul > 0) this.chain(e, enemies);
         if (this.pierceLeft > 0) {
           this.pierceLeft -= 1;   // すり抜けて、弾は残る

@@ -11,7 +11,9 @@ const Feedback = {
   hpBlinkT: 0,  // HPバーの点滅の残り時間
   heatBlinkT: 0,// 熱ゲージの点滅の残り時間
   warnT: 0,     // ボス登場の WARNING の帯の残り時間
-  shakeT: 0,    // ボス登場の画面の揺れの残り時間
+  shakeT: 0,    // 画面の揺れの残り時間
+  shakeDur: 0,  // 揺れの全体の時間
+  shakeAmp: 0,  // 揺れの最大（px）
   slowT: 0,     // 大物撃破のスローの残り時間（実時間）
 
   reset() {
@@ -19,6 +21,7 @@ const Feedback = {
     this.sparks = [];
     this.hurtT = this.flashT = this.hpBlinkT = this.heatBlinkT = 0;
     this.warnT = this.shakeT = this.slowT = 0;
+    this.shakeDur = this.shakeAmp = 0;
   },
 
   // 敵に当たった（小）: 数字を小さくポップさせる
@@ -90,7 +93,14 @@ const Feedback = {
   warning() {
     const G = CONFIG.feedback.large;
     this.warnT = G.warnSec;
-    this.shakeT = G.shakeSec;
+    this.shake(G.shakeSec, G.shakePx);
+  },
+
+  // 画面の小さな揺れ（sec 秒、最大 px）。ボス登場・第2フェーズの移行で使う
+  shake(sec, px) {
+    this.shakeDur = sec;
+    this.shakeT = sec;
+    this.shakeAmp = px;
   },
 
   // 大物撃破（大）: 一定の時間だけ、全体の時間がゆっくりになる
@@ -105,9 +115,8 @@ const Feedback = {
 
   // 揺れのずれ（ワールド座標に足す。揺れが止まると 0 に戻る）
   shakeOffset() {
-    if (this.shakeT <= 0) return { x: 0, y: 0 };
-    const G = CONFIG.feedback.large;
-    const amp = G.shakePx * (this.shakeT / G.shakeSec);
+    if (this.shakeT <= 0 || this.shakeDur <= 0) return { x: 0, y: 0 };
+    const amp = this.shakeAmp * (this.shakeT / this.shakeDur);
     return { x: (Math.random() * 2 - 1) * amp, y: (Math.random() * 2 - 1) * amp };
   },
 
