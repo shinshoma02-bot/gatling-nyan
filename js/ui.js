@@ -596,6 +596,22 @@ function telopPose(lt, L, muzzle) {
   };
 }
 
+// 背景の明かり: 猫の後ろの暖かい光。複数の周期を足して、ゆらぎを不規則に見せる（見た目だけ）
+function drawTitleGlow(ctx, L, t, w, h) {
+  const G = CONFIG.title.glow;
+  const cx = L.kv.x + L.kv.size / 2;
+  const cy = L.kv.y + L.kv.size / 2;
+  const r = L.kv.size * G.radius * (1 + 0.03 * Math.sin(t * 3.1));
+  const a = G.alpha * (1 + 0.18 * Math.sin(t * 2.3) + 0.1 * Math.sin(t * 6.1 + 1.3) + 0.06 * Math.sin(t * 13.7 + 0.4));
+  const g = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
+  g.addColorStop(0, `rgba(255,190,110,${Math.max(0, a).toFixed(3)})`);
+  g.addColorStop(1, 'rgba(255,190,110,0)');
+  ctx.save();
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
+
 // 画像を、中心 (cx, cy) に、幅 w・高さ h で描く（回転させる場合は rot）
 function drawCentered(ctx, img, cx, cy, w, h, alpha = 1, rot = 0) {
   ctx.save();
@@ -618,6 +634,7 @@ function drawTitle(ctx, game, w, h) {
   ctx.save();
   ctx.fillStyle = '#07060d';
   ctx.fillRect(0, 0, w, h);
+  drawTitleGlow(ctx, L, t, w, h);   // 背景の明かり（猫の後ろ。弱くゆらぐ）
 
   // 揺れ（着地のとき）は絵とテロップだけに効かせる（ボタンは動かさない）
   const sh = titleShake(t - land);
@@ -682,6 +699,20 @@ function drawTitle(ctx, game, w, h) {
     ctx.globalAlpha = Math.min(1, t / 0.15);
     drawCentered(ctx, run.img, run.x, run.y + run.dy, sz, sz);
     ctx.globalAlpha = 1;
+  } else if (t >= land + T.idleSec && pose.idx === 0 && pose.burst === undefined) {
+    // 待機中の猫: 呼吸（ごく小さく縮んで膨らむ）と、足元を支点にした小さな揺れ。絵の変形だけ
+    const size = L.kv.size;
+    const fx = L.kv.x + size / 2;
+    const fy = L.kv.y + T.catFeetY * (size / 960);
+    const br = Math.sin(((t - land) * Math.PI * 2) / T.idleBreathSec);
+    const sway = T.idleSwayRad * Math.sin(((t - land) * Math.PI * 2) / T.idleSwaySec);
+    ctx.globalAlpha = 1;
+    ctx.save();
+    ctx.translate(fx, fy);
+    ctx.rotate(sway);
+    ctx.scale(1 - T.idleBreathAmp * 0.5 * br, 1 + T.idleBreathAmp * br);
+    ctx.drawImage(TITLE_IMAGES.cat[pose.idx], -size / 2, -(fy - L.kv.y), size, size);
+    ctx.restore();
   } else {
     ctx.globalAlpha = 1;
     ctx.drawImage(TITLE_IMAGES.cat[pose.idx], L.kv.x, L.kv.y, L.kv.size, L.kv.size);
@@ -711,9 +742,17 @@ function drawTitle(ctx, game, w, h) {
   if (lt >= 0) {
     const tp = telopPose(lt, L, M);
     if (tp.which === 'final') {
+      // 収まった後、小さく1回弾んで落ち着く（上へはねて、少し大きくなり、戻る）
       let scale = 1;
-      if (lt >= T.flySec) scale = 1 + T.pulseAmp * Math.sin(Math.PI * 2 * (t - land) / T.pulseSec);  // 収まった後の脈打ち
-      drawCentered(ctx, TITLE_IMAGES.telop, tp.x, tp.y, L.telop.w * scale, L.telop.h * scale, 1);
+      let by = 0;
+      const ls = t - land;
+      if (ls >= 0 && ls < T.bounceSec) {
+        const u = ls / T.bounceSec;
+        const b = Math.sin(Math.PI * u) * (1 - u * 0.5);
+        scale = 1 + T.bounceScale * b;
+        by = -T.bounceH * L.telop.h * b;
+      }
+      drawCentered(ctx, TITLE_IMAGES.telop, tp.x, tp.y + by, L.telop.w * scale, L.telop.h * scale, 1);
     } else {
       drawCentered(ctx, TITLE_IMAGES.fly[{ 'fly-3': 0, 'fly-2': 1, 'fly-1': 2 }[tp.which]], tp.x, tp.y, L.telop.w * tp.scale, L.telop.h * tp.scale, Math.min(1, tp.p * 6));
     }

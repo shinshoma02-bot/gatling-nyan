@@ -37,6 +37,12 @@ class Player {
     this.faceRight = false;     // 絵の向き。false は左向き（絵の元の向き）
     this.walkT = 0;             // 歩行コマ送りの時間（秒）
     this.moving = false;
+    this.wasMoving = false;     // 前の時間に動いていたか（止まった瞬間を見つけて沈ませる）
+    this.sinkT = 0;             // 止まった時の沈みの残り時間
+    this.turnT = 0;             // 方向転換（縮んでから反転）の残り時間
+    this.turnTo = false;        // 転換の先の向き
+    this.turnFlipped = false;   // 転換の途中で、もう反転したか
+    this.idleT = 0;             // 呼吸の時計（止まっている時だけ見た目に使う）
     this.hurtLeft = 0;          // やられ顔の残り時間（秒）
     this.gatling = new Gatling(); // main.js で強化の数を共有させる
     this.fx = new MuzzleFx();     // 銃口フラッシュ・硝煙
@@ -109,16 +115,36 @@ class Player {
 
   // move: { x, y } 入力方向（-1〜1、斜めは長さ1以下）
   update(dt, move, stage) {
+    const A = CONFIG.player.sprite.anim;
     this.hurtLeft = Math.max(0, this.hurtLeft - dt);
-    // 向き: 狙っているときは狙いの左右、狙いがなければ移動の左右
-    if (this.gatling.hasTarget) this.faceRight = Math.cos(this.gatling.aim) >= 0;
-    else if (move.x !== 0) this.faceRight = move.x > 0;
+    this.idleT += dt;
+    // 向き（希望）: 狙っているときは狙いの左右、狙いがなければ移動の左右
+    let want = this.faceRight;
+    if (this.gatling.hasTarget) want = Math.cos(this.gatling.aim) >= 0;
+    else if (move.x !== 0) want = move.x > 0;
+    // 方向転換: 一瞬縮んでから反転する（縮みきったところで向きを変える）
+    if (this.turnT > 0) {
+      this.turnT = Math.max(0, this.turnT - dt);
+      if (!this.turnFlipped && this.turnT <= A.turnSec * 0.5) {
+        this.faceRight = this.turnTo;
+        this.turnFlipped = true;
+      }
+    } else if (want !== this.faceRight) {
+      this.turnTo = want;
+      this.turnT = A.turnSec;
+      this.turnFlipped = false;
+    }
 
     this.moving = move.x !== 0 || move.y !== 0;
+    if (this.wasMoving && !this.moving) this.sinkT = A.sinkSec;   // 止まった瞬間に沈む
+    this.wasMoving = this.moving;
+    this.sinkT = Math.max(0, this.sinkT - dt);
     if (this.moving) {
       const v = this.speed();
-      // 歩行コマ送り（移動している間だけ進む。速さによらず一定のコマ送り）
-      this.walkT += dt;
+      // 歩行コマ送り: 移動の速さに合わせて進む（速いほどコマも速い。足が滑って見えない）
+      const ref = CONFIG.player.standardSpeed * CONFIG.player.legMultiplier;
+      const rate = Math.min(A.rateMax, Math.max(A.rateMin, v / ref));
+      this.walkT += dt * rate;
 
       // 軸ごとに動かして壁・家具に当たったら押し出す（すり抜け防止）
       this.x += move.x * v * dt;
@@ -128,6 +154,42 @@ class Player {
       stage.clampToPlayable(this);
       stage.pushOutOfObstacles(this);
     }
+  }
+
+  // 絵の伸び縮み（足元を支点にする。拡大・縮小だけ）。走り・止まる・方向転換・呼吸を足し合わせる
+  bodyScale() {
+    const A = CONFIG.player.sprite.anim;
+    const st = this.state();
+    let sx = 1;
+    let sy = 1;
+    // 走り: 1歩ごとに、接地でつぶれて、宙でのびる
+    if (this.moving && (st === 'walk' || st === 'threat')) {
+      const b = Math.abs(Math.sin(this.walkT * CONFIG.player.sprite.walkFps * Math.PI));
+      const s2 = 2 * b - 1;                 // -1（接地）〜1（宙）
+      sy *= 1 + A.bounceAmp * s2;
+      sx *= 1 - A.bounceAmp * 0.6 * s2;
+    }
+    // 止まる: 少し沈んで戻る
+    if (this.sinkT > 0) {
+      const p = this.sinkT / A.sinkSec;
+      const sink = A.sinkAmp * Math.sin(Math.PI * (1 - p));
+      sy *= 1 - sink;
+      sx *= 1 + sink * 0.5;
+    }
+    // 方向転換: 縮んでから反転（反転は途中で行う）
+    if (this.turnT > 0) {
+      const p = 1 - this.turnT / A.turnSec;
+      const k = A.turnAmp * Math.sin(Math.PI * p);
+      sx *= 1 - k;
+      sy *= 1 + k * 0.2;
+    }
+    // 止まっている時の呼吸（ごく小さく）
+    if (!this.moving && st === 'base') {
+      const br = Math.sin(this.idleT * Math.PI * 2 / A.breathSec);
+      sy *= 1 + A.breathAmp * br;
+      sx *= 1 - A.breathAmp * 0.5 * br;
+    }
+    return { sx, sy };
   }
 
   draw(ctx) {
@@ -150,11 +212,13 @@ class Player {
       return;
     }
 
-    // 足元の点が、世界の (x, y + footOffset) に来るように描く
+    // 足元の点（世界の (x, y + footOffset)）を支点に、伸び縮みさせて描く。右向きは左右反転（回転はしない）
+    const { sx, sy } = this.bodyScale();
+    const footY = this.y + s.footOffset * (s.size / s.imageSize);
     ctx.save();
-    ctx.translate(this.x, this.y);
-    if (this.faceRight) ctx.scale(-1, 1); // 右向きは左右反転。回転はしない
-    const top = s.footOffset * (s.size / s.imageSize) - info.feet.y * k;
+    ctx.translate(this.x, footY);
+    ctx.scale((this.faceRight ? -1 : 1) * sx, sy);
+    const top = -info.feet.y * k;
     const left = -info.feet.x * k;
     ctx.drawImage(info.img, left, top, s.imageSize * k, s.imageSize * k);
     ctx.restore();

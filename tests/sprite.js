@@ -196,13 +196,13 @@ function check(name, ok, detail = '') {
     p.x = 600; p.y = 900;
     const right = new Rat(p.x + 250, p.y); right.speed = 0;
     game.enemies.list.push(right);
-    game.simulate(0.05);
+    game.simulate(0.2);                  // 方向転換（縮んでから反転）が終わるまで待つ
     const faceR = p.faceRight;
     const mR = p.muzzlePos();
     game.enemies.list = [];
     const left = new Rat(p.x - 250, p.y); left.speed = 0;
     game.enemies.list.push(left);
-    game.simulate(0.05);
+    game.simulate(0.2);
     const faceL = p.faceRight;
     const mL = p.muzzlePos();
     game.enemies.list = [];
