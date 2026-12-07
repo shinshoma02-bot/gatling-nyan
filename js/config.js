@@ -271,6 +271,9 @@ const CONFIG = {
       hpBlinkHz: 12,
       heatBlinkSec: 1.2,    // オーバーヒート開始時の熱ゲージの点滅
       heatBlinkHz: 6,
+      enemyFlashSec: 0.08,  // 毛玉が当たった敵が白く光る時間
+      trailPoints: 4,       // 毛玉の軌跡（残像）の点の数（多いほど長い）
+      trailAlpha: 0.35,     // 軌跡の一番濃い所の濃さ
     },
     medium: {
       hurtSec: 0.35,        // 被ダメの画面の端の赤
@@ -279,12 +282,22 @@ const CONFIG = {
       sparkLifeSec: 0.7,
       flashSec: 0.25,       // レベルアップの一瞬の明るさ
       flashAlpha: 0.35,
+      popSec: 0.3,          // 撃破の破裂: 膨らんで消えるまで
+      popScale: 1.3,        // 膨らむ大きさ（最大）
+      popSparkCount: 10,    // 飛び散る粒・星の数
+      popSparkLifeSec: 0.5,
     },
     large: {
       sparkCount: 18,       // 新記録・クリアのキラキラ（中より多く、少し長く）
       sparkLifeSec: 0.8,
       flashSec: 0.3,
       flashAlpha: 0.3,
+      warnSec: 2.2,         // ボス登場の WARNING の帯が出ている時間（操作は止まらない）
+      warnSlideSec: 0.25,   // 帯が左から入ってくる時間
+      shakeSec: 0.4,        // ボス登場の画面の揺れ
+      shakePx: 5,           // 揺れの最大の大きさ
+      slowSec: 0.4,         // 隊長・ボス撃破のスロー（実時間）。ボス撃破はクリア画面も同じ時間だけ待つ
+      slowScale: 0.35,      // スロー中の時間の速さ（0.35 = 35%の速さ）
     },
   },
 };

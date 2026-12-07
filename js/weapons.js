@@ -168,6 +168,7 @@ class Bullet {
     this.chainRange = fx.chainRange;
     this.hit = new Set();
     this.spin = Math.random() * Math.PI * 2; // 見た目の向きをばらつかせる
+    this.trail = [];         // 残像用の過去の位置（見た目だけ）
     this.dead = false;
   }
 
@@ -184,6 +185,9 @@ class Bullet {
   }
 
   update(dt, stage, enemies) {
+    // 残像（軌跡）用に、動く前の位置を覚えておく（見た目だけに使う）
+    this.trail.push({ x: this.x, y: this.y });
+    if (this.trail.length > CONFIG.feedback.small.trailPoints) this.trail.shift();
     this.x += this.vx * dt;
     this.y += this.vy * dt;
     this.spin += dt * 12;
@@ -232,11 +236,30 @@ class Bullet {
   }
 
   draw(ctx) {
+    const col = this.chainMul > 0 ? '#7fd3ff' : '#d98a3d';
+    // 残像: 後ろへいくほど薄い細い線（連射の速さが見えるように、控えめに）
+    if (this.trail.length > 0) {
+      const G = CONFIG.feedback.small;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = this.radius * 0.9;
+      const pts = [...this.trail, { x: this.x, y: this.y }];
+      for (let i = 1; i < pts.length; i++) {
+        const a = G.trailAlpha * (i / (pts.length - 1));   // 新しいほど濃い
+        ctx.globalAlpha = a;
+        ctx.beginPath();
+        ctx.moveTo(pts[i - 1].x, pts[i - 1].y);
+        ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.spin);
     // 毛玉（毛糸のまり）: 茶色の丸に毛の筋
-    ctx.fillStyle = this.chainMul > 0 ? '#7fd3ff' : '#d98a3d';
+    ctx.fillStyle = col;
     ctx.beginPath();
     ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
     ctx.fill();

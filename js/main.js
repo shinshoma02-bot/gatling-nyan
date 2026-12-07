@@ -107,6 +107,7 @@ function newRun() {
   game.pendingLevels = 0;
   game.levelUp = null;
   game.bossDown = false;
+  game.bossDownT = 0;   // ボスを倒してからの時間（クリア画面までの待ち）
   game.lastShots = 0;
   game.lastOverheats = 0;
   game.lastHp = game.player.hp;
@@ -155,7 +156,11 @@ function update(dt) {
   game.subs.update(dt, p, game.enemies, stage);
   const bossBefore = game.enemies.bossSpawned;
   game.enemies.update(dt, p, stage, game);
-  if (!bossBefore && game.enemies.bossSpawned) Sound.play('boss');
+  if (!bossBefore && game.enemies.bossSpawned) {
+    Sound.play('boss');
+    Sound.play('warning');
+    Feedback.warning();   // WARNING の帯・揺れ（操作は止めない）
+  }
 
   // 4. おやつ（磁石で引き寄せ、取ると経験値）
   const magnet = upgradeEffects(p.gatling.n).magnet;
@@ -170,7 +175,9 @@ function update(dt) {
     endRun('over');
     return;
   }
-  if (game.bossDown || game.time >= CONFIG.timeLimit) {
+  // ボス撃破の後は、スロー（0.4秒）の間だけ待ってからクリア画面へ（破裂とスローが見えるように）
+  if (game.bossDown) game.bossDownT += dt;
+  if ((game.bossDown && game.bossDownT >= CONFIG.feedback.large.slowSec) || game.time >= CONFIG.timeLimit) {
     endRun('clear');
     return;
   }
@@ -262,7 +269,8 @@ function render() {
   // ワールド座標を描く
   const cam = cameraOrigin();
   const k = dpr * viewScale;
-  ctx.setTransform(k, 0, 0, k, -cam.x * k, -cam.y * k);
+  const sh = Feedback.shakeOffset();   // ボス登場の揺れ（ワールドだけ揺れる。HUDは揺れない）
+  ctx.setTransform(k, 0, 0, k, (-cam.x + sh.x) * k, (-cam.y + sh.y) * k);
   stage.draw(ctx);
   game.enemies.draw(ctx, game.player);
   for (const s of game.snacks) s.draw(ctx);
@@ -354,7 +362,8 @@ function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   if (!game.frozen) {
-    game.simulate(dt * CONFIG.timeScale);
+    // 大物撃破のスロー中は、ゲームの時間をゆっくり進める（演出の時間は実時間で進む）
+    game.simulate(dt * CONFIG.timeScale * Feedback.slowScale());
     Feedback.update(dt);
   }
   // 3択の押した反応が終わったら、選ぶ

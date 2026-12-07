@@ -21,7 +21,7 @@ class Rat {
   takeDamage(amount) {
     if (this.dead) return;
     this.hp -= amount;
-    this.flash = 0.08;
+    this.flash = CONFIG.feedback.small.enemyFlashSec;
     Feedback.hit(this.x, this.y - 26, amount);
     if (this.hp <= 0) this.dead = true;
   }
@@ -97,7 +97,7 @@ class Boss {
   takeDamage(amount) {
     if (this.dead) return;
     this.hp -= amount;
-    this.flash = 0.08;
+    this.flash = CONFIG.feedback.small.enemyFlashSec;
     Feedback.hit(this.x, this.y - 26, amount);
     if (this.hp <= 0) this.dead = true;
   }
@@ -206,6 +206,7 @@ class EnemyManager {
     this.kills = 0;
     this.captainDone = [];  // 出した隊長の時刻（同じ時刻に2回出さないため）
     this.bossSpawned = false;
+    this.dying = [];        // 倒れた敵（膨らんで消える途中）{ x, y, kind, radius, flip, t }
     this.log = [];          // 出現の記録（テスト用）
   }
 
@@ -301,15 +302,22 @@ class EnemyManager {
       }
     }
 
-    // 倒れた敵: おやつを落とし、数を数えて取り除く
+    // 倒れた敵: おやつを落とし、数を数えて取り除く。破裂（膨らんで消える）を出す
     const alive = [];
     for (const e of this.list) {
       if (!e.dead) { alive.push(e); continue; }
       this.kills += 1;
       game.dropSnack(e);
+      this.dying.push({ x: e.x, y: e.y, kind: e.kind, radius: e.radius, flip: player.x > e.x, t: 0 });
+      Feedback.pop(e.x, e.y, e.radius);
+      if (e.kind === 'captain' || e.kind === 'boss') Feedback.slow();   // 大物撃破だけスロー
       if (e.kind === 'boss') game.bossDown = true;
     }
     this.list = alive;
+
+    // 破裂の時間を進める（膨らむ・消える）
+    for (const d of this.dying) d.t += dt;
+    this.dying = this.dying.filter((d) => d.t < CONFIG.feedback.medium.popSec);
   }
 
   // 射程内で最も近い敵（なければ null）
@@ -329,5 +337,27 @@ class EnemyManager {
 
   draw(ctx, player) {
     for (const e of this.list) e.draw(ctx, player);
+    for (const d of this.dying) this.drawDying(ctx, d);
+  }
+
+  // 倒れた敵: 少し膨らみながら薄くなって消える（絵は、生きている時と同じ絵）
+  drawDying(ctx, d) {
+    const G = CONFIG.feedback.medium;
+    const p = d.t / G.popSec;                          // 0〜1
+    const grow = 1 + (G.popScale - 1) * easeOut(p);    // 膨らむ
+    const img = d.kind === 'boss' ? ART.boss : ART.mouse[{ rat: 'normal', fast: 'fast', large: 'big', captain: 'captain' }[d.kind]];
+    const anchor = d.kind === 'boss' ? ART_ANCHORS.boss : ART_ANCHORS.mouse[{ rat: 'normal', fast: 'fast', large: 'big', captain: 'captain' }[d.kind]];
+    const size = d.kind === 'boss' ? d.radius * 2.3 : d.radius * 3.2;
+    ctx.save();
+    ctx.globalAlpha = 1 - p;
+    ctx.translate(d.x, d.y);
+    ctx.scale(grow, grow);
+    if (!drawArt(ctx, img, 0, 0, size, anchor, { flip: d.flip && d.kind !== 'boss' })) {
+      ctx.fillStyle = '#9a8f9e';
+      ctx.beginPath();
+      ctx.arc(0, 0, d.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 }

@@ -963,6 +963,12 @@ const Sound = {
         this.tone(880, 0.07, 'square', 0.05, null, 0.12);
         break;
       case 'boss': this.tone(70, 0.6, 'sawtooth', 0.08, 40); break;
+      case 'warning': // ボス登場の警告（ピー・ピー・ピー。音OFFなら鳴らない）
+        this.tone(740, 0.12, 'square', 0.05);
+        this.tone(587, 0.12, 'square', 0.05, null, 0.16);
+        this.tone(740, 0.12, 'square', 0.05, null, 0.32);
+        this.tone(587, 0.12, 'square', 0.05, null, 0.48);
+        break;
       case 'clear':
         this.tone(523, 0.15, 'triangle', 0.07);
         this.tone(659, 0.15, 'triangle', 0.07, null, 0.15);
