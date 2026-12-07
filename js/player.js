@@ -5,6 +5,7 @@
 //   移動中 → walk-1〜8 をループ（毎秒 walkFps コマ）
 //   撃っている間 → walkf-1〜8（口を開けて威嚇する歩行コマ。歩行と同じ番号・同じタイミング）
 //                  止まって撃っているときは、今のコマで止める
+//   被ダメ直後（hurtSec の間）→ walkh-1〜8（やられ顔）。歩行と同じ番号。オーバーヒート中は出さない
 //   オーバーヒート中 → overheat
 // 威嚇版は通常版と同じ大きさ・接地点・銃口の位置。player-firing.png は使わない（ファイルは残してある）
 const PLAYER_IMAGES = {
@@ -13,9 +14,11 @@ const PLAYER_IMAGES = {
 };
 const WALK_IMAGES = [];
 const WALKF_IMAGES = [];   // 撃っている間の威嚇版（walkf-1〜8）
+const WALKH_IMAGES = [];   // 被ダメ直後のやられ顔（walkh-1〜8）
 for (let i = 1; i <= CONFIG.player.sprite.walkFrames; i++) {
   WALK_IMAGES.push(loadImage(`assets/walk-${i}.png`));
   WALKF_IMAGES.push(loadImage(`assets/walkf-${i}.png`));
+  WALKH_IMAGES.push(loadImage(`assets/walkh-${i}.png`));
 }
 
 function loadImage(src) {
@@ -34,6 +37,7 @@ class Player {
     this.faceRight = false;     // 絵の向き。false は左向き（絵の元の向き）
     this.walkT = 0;             // 歩行コマ送りの時間（秒）
     this.moving = false;
+    this.hurtLeft = 0;          // やられ顔の残り時間（秒）
     this.gatling = new Gatling(); // main.js で強化の数を共有させる
     this.fx = new MuzzleFx();     // 銃口フラッシュ・硝煙
   }
@@ -49,8 +53,14 @@ class Player {
   }
 
   // 今の絵の状態
+  // 被ダメを受けた: やられ顔の時間を入れ直す（連続で当たると、そのたびに延びる）
+  hurt() {
+    this.hurtLeft = CONFIG.player.sprite.hurtSec;
+  }
+
   state() {
     if (this.gatling.overheated) return 'overheat';
+    if (this.hurtLeft > 0) return 'hurt';
     if (this.gatling.firing) return 'threat';
     if (this.moving) return 'walk';
     return 'base';
@@ -66,6 +76,10 @@ class Player {
   spriteInfo() {
     const s = CONFIG.player.sprite;
     const st = this.state();
+    if (st === 'hurt') {
+      const idx = this.frameIndex();
+      return { img: WALKH_IMAGES[idx], feet: s.walkFeet, scale: s.walkScale, muzzle: s.muzzle.hurt[idx] };
+    }
     if (st === 'walk' || st === 'threat') {
       const idx = this.frameIndex();
       const img = st === 'threat' ? WALKF_IMAGES[idx] : WALK_IMAGES[idx];
@@ -95,6 +109,7 @@ class Player {
 
   // move: { x, y } 入力方向（-1〜1、斜めは長さ1以下）
   update(dt, move, stage) {
+    this.hurtLeft = Math.max(0, this.hurtLeft - dt);
     // 向き: 狙っているときは狙いの左右、狙いがなければ移動の左右
     if (this.gatling.hasTarget) this.faceRight = Math.cos(this.gatling.aim) >= 0;
     else if (move.x !== 0) this.faceRight = move.x > 0;

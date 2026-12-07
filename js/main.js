@@ -155,7 +155,7 @@ function update(dt) {
   game.snacks = game.snacks.filter((s) => !s.dead);
 
   // 5. 体力の減りと、レベルアップ・終わりの判定
-  if (p.hp < game.lastHp) { Sound.play('hurt'); Feedback.hurt(); }
+  if (p.hp < game.lastHp) { Sound.play('hurt'); Feedback.hurt(); p.hurt(); }
   game.lastHp = p.hp;
   if (p.hp <= 0) {
     p.hp = 0;

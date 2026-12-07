@@ -114,6 +114,69 @@ function check(name, ok, detail = '') {
   await page.waitForTimeout(150);
   await page.screenshot({ path: path.join(outDir, 'fb-levelup.png') });
 
+  // 4) やられ顔（walkh）: 被ダメで出る・時間で戻る・延びる・オーバーヒート中は出さない・止まっている時は今のコマ
+  const hurtT = await page.evaluate(() => {
+    game.start();
+    game.enemies.timer = 1e9;
+    game.frozen = true;
+    const p = game.player;
+    const out = {};
+    p.hurt();
+    out.stateAfterHurt = p.state();
+    out.imgIsWalkh = p.spriteInfo().img === WALKH_IMAGES[p.frameIndex()];
+    game.simulate(0.2);
+    p.hurt();                      // 連続で当たる: 時間が入れ直される
+    game.simulate(0.2);
+    out.stillHurt = p.state() === 'hurt';
+    out.hurtLeftAfterRehit = p.hurtLeft;
+    game.simulate(0.5);            // 十分経つと戻る
+    out.backToNormal = p.state() !== 'hurt';
+    // 撃っている最中でもやられ顔が優先
+    p.hurt();
+    game.input.fire = () => true;
+    const r = new Rat(p.x + 200, p.y); r.speed = 0; game.enemies.list.push(r);
+    game.simulate(0.05);
+    out.firingHurt = p.state() === 'hurt';
+    // オーバーヒート中はやられ顔を出さない
+    p.gatling.overheated = true; p.gatling.overheatLeft = 2;
+    out.overheatWins = p.state() === 'overheat';
+    p.gatling.overheated = false;
+    game.input.fire = () => false;
+    game.enemies.list = [];
+    // 止まっている時の被ダメ: 今のコマを固定で出す
+    p.hurt();
+    game.simulate(0.05);
+    out.idleFrameFixed = p.spriteInfo().img === WALKH_IMAGES[p.frameIndex()] && p.state() === 'hurt';
+    const muzzleOk = p.spriteInfo().muzzle && p.spriteInfo().muzzle.x > 0;
+    out.muzzleOk = !!muzzleOk;
+    return out;
+  });
+  check('被ダメでやられ顔に変わる', hurtT.stateAfterHurt === 'hurt' && hurtT.imgIsWalkh);
+  check('連続で当たると時間が延びる（最初の被弾から0.4秒後もやられ顔）', hurtT.stillHurt && hurtT.hurtLeftAfterRehit > 0.1);
+  check('時間が経つと普通の絵に戻る', hurtT.backToNormal);
+  check('撃っている最中の被ダメはやられ顔を優先', hurtT.firingHurt);
+  check('オーバーヒート中はやられ顔を出さない', hurtT.overheatWins);
+  check('止まっている時の被ダメは今のコマを固定で出す', hurtT.idleFrameFixed);
+  check('やられ顔の銃口の座標がある', hurtT.muzzleOk);
+
+  // やられ顔のスクリーンショット（撃ちながら当たった時）
+  await page.evaluate(() => {
+    game.start();
+    game.enemies.timer = 1e9;
+    game.frozen = true;
+    game.input.fire = () => true;
+    const r = new Rat(game.player.x + 200, game.player.y); r.speed = 0;
+    game.enemies.list = [r];
+    game.simulate(0.1);
+    game.player.hp -= 10;
+    game.lastHp = game.player.hp + 10;
+    game.simulate(0.05);
+    game.player.hurt();
+    game.input.fire = () => false;
+  });
+  await page.waitForTimeout(120);
+  await page.screenshot({ path: path.join(outDir, 'hurt-face-firing.png') });
+
   check('エラーなし', errors.length === 0, errors.join(' / '));
   await browser.close();
   console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILED`);
