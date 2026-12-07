@@ -140,9 +140,14 @@ function check(name, ok, detail = '') {
     const seq = [];
     for (const s2 of samples) if (seq[seq.length - 1] !== s2.which) seq.push(s2.which);
     const end = samples[samples.length - 1];
-    return { seq, start: samples[0].scale, max: Math.max(...samples.map((s2) => s2.scale)), end: end.scale, x: end.x, y: end.y, cx: L.telop.cx, cy: L.telop.cy };
+    return {
+      seq, start: samples[0].scale, max: Math.max(...samples.map((s2) => s2.scale)), end: end.scale, x: end.x, y: end.y, cx: L.telop.cx, cy: L.telop.cy,
+      blurStart: samples[0].blur, blurEnd: end.blur, img: TITLE_IMAGES.telop.src.split('/').slice(-2).join('/'),
+    };
   });
-  check('飛翔: 奥→手前の順に絵が替わり、最後は収まる', pose.seq.join('>') === 'fly-3>fly-2>fly-1>final', pose.seq.join('>'));
+  check('飛翔: 飛んでいる間は同じテロップ（fly）、最後は収まる（final）', pose.seq.join('>') === 'fly>final', pose.seq.join('>'));
+  check('飛翔: 飛んでいる間はぼかし、収まる頃は消える', pose.blurStart > 1 && pose.blurEnd === 0, `blur ${pose.blurStart}→${pose.blurEnd}`);
+  check('飛翔: 使う絵は新しいテロップ（v5）', pose.img === 'assets/title-telop-v5.png', pose.img);
   check('飛翔: 奥の小さい状態から、行き過ぎて戻る', pose.start < 0.2 && pose.max > 1.02 && Math.abs(pose.end - 1) < 1e-6, `start=${pose.start.toFixed(2)} max=${pose.max.toFixed(3)} end=${pose.end}`);
   check('飛翔: 最後は画面の中央に収まる', Math.abs(pose.x - pose.cx) < 0.5 && Math.abs(pose.y - pose.cy) < 0.5, `x=${pose.x.toFixed(1)} y=${pose.y.toFixed(1)}`);
   // 飛翔中の1枚（描画を止めて、テロップが手前へ飛んでいる時の姿を残す）
@@ -177,24 +182,36 @@ function check(name, ok, detail = '') {
   check('猫: 待機中の短い連射は 2→3→4→5→6→1 の順', cat.idle.includes('1>2>3>4>5>0'), cat.idle);
   check('猫: テロップは発射の瞬間の銃口（2）から打ち出す', cat.launchFromFrame2, '');
 
-  // ---- 登場の前半: 右奥から走って来て（小さい→大きく）、定位置の手前で止まり、そのあと撃ち出す ----
+  // ---- 登場の前半: 右奥から正面の走りで寄って来て（小さい→大きく・4コマループ）、横へ回り、急停止、そのあと撃ち出す ----
   const run = await page.evaluate(() => {
     const T = CONFIG.title;
     const L = titleLayout(390, 844);
     const C = { x: L.kv.x + L.kv.size / 2, y: L.kv.y + L.kv.size / 2 };
     const a = runPose(0, L);
     const b = runPose(T.runSec - 1e-6, L);
-    const st = runPose(T.runSec + 0.1, L);
+    const turnMid = runPose(T.runSec + T.turnSec / 2, L);
+    const turnEnd = runPose(T.runSec + T.turnSec - 1e-6, L);
+    const st = runPose(T.runSec + T.turnSec + 0.05, L);
+    // 正面の走りのコマ: 0.2秒おきに 1→2→3→4 と回る（ループ）
+    const loopImgs = [];
+    for (let t = 0; t < T.runSec; t += 1 / T.runFps) loopImgs.push(runPose(t, L).img);
+    const idx = (img) => TITLE_IMAGES.runfront.indexOf(img);
+    const loopSet = [...new Set(loopImgs.map(idx))].sort((x, y) => x - y);
     return {
       startX: a.x, startScale: a.scale, startRight: a.x > C.x && a.y < C.y,
       endScale: b.scale, endAtHome: Math.abs(b.x - C.x) < 1 && Math.abs(b.y - C.y) < 1,
-      stopImg: st.img === TITLE_IMAGES.stop, after: runPose(T.runSec + T.stopSec + 0.01, L),
-      sumOk: Math.abs(T.launchSec - (T.runSec + T.stopSec + T.readySec)) < 1e-9,
-      teloOk: T.launchSec >= T.runSec + T.stopSec,
+      loopSet, frontCount: T.runFrontFeetY.length, frontScale: T.runFrontScale,
+      turnIsFive: idx(turnMid.img) === 4, turnBigAtEnd: Math.abs(turnEnd.scale - 1) < 0.01,
+      turnFrom: turnMid.scale > T.runFrontScale && turnMid.scale < 1,
+      stopImg: st.img === TITLE_IMAGES.stop, after: runPose(T.runSec + T.turnSec + T.stopSec + 0.01, L),
+      sumOk: Math.abs(T.launchSec - (T.runSec + T.turnSec + T.stopSec + T.readySec)) < 1e-9,
+      teloOk: T.launchSec >= T.runSec + T.turnSec + T.stopSec,
     };
   });
   check('走り: 右奥の小さい所から始まる', run.startRight && run.startScale < 0.4, JSON.stringify(run));
-  check('走り: 手前へ来て定位置（大きさ1）に近づく', run.endAtHome && Math.abs(run.endScale - 1) < 0.02, JSON.stringify(run));
+  check('走り: 正面の4コマ（runfront-1〜4）をループしながら手前へ来る', run.loopSet.join(',') === '0,1,2,3', JSON.stringify(run.loopSet));
+  check('走り: 寄り切りは正面の最後の大きさ（猫の立ち姿の高さに合わせた値）', run.endAtHome && Math.abs(run.endScale - run.frontScale) < 0.02, JSON.stringify(run));
+  check('走り: 横へ回りかけ（runfront-5）から、定位置の大きさ1へ', run.turnIsFive && run.turnFrom && run.turnBigAtEnd, JSON.stringify(run));
   check('走りの後: 急停止の絵を挟み、その後は撃ち出し（テロップは撃ち出すまで出ない）', run.stopImg && run.after === null && run.sumOk && run.teloOk, JSON.stringify(run));
   // ---- ボタン: 押すと沈む（押し感）。クリック音は音ONのときだけ ----
   // 登場が終わった時刻まで進めて、ボタンが出ている状態にする

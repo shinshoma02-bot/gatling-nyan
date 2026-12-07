@@ -444,17 +444,16 @@ function buttonLayout(w, h, labels, y0) {
 }
 
 // タイトル画面
-// 画像: キービジュアル（撃っている猫）・確定テロップ・アニメ用（フラッシュ・飛翔テロップ・硝煙・薬莢）
-// 登場: 銃口から奥の小さい状態で打ち出し → 手前へ迫りながら上へ飛ぶ → 行き過ぎて戻り、中央に収まる
+// 画像: キービジュアル（撃っている猫）・確定テロップ（飛翔中も同じ絵をぼかして使う）・アニメ用（フラッシュ・硝煙・薬莢）
+// 登場: 正面の走りで右奥から寄る → 横向きに回る → 急停止 → 銃口から打ち出し → テロップが手前へ飛んで中央に収まる
 const TITLE_IMAGES = {
   cat: [1, 2, 3, 4, 5, 6].map((i) => loadImage(`assets/catfire-${i}.png`)),  // 960×960・左向き・反転しない（猫の発射アニメ）
-  telop: loadImage('assets/title-telop.png'),     // 1600×640（収まった後の確定テロップ）
-  fly: [loadImage('assets/telop-fly-3.png'), loadImage('assets/telop-fly-2.png'), loadImage('assets/telop-fly-1.png')], // 奥→手前
+  telop: loadImage('assets/title-telop-v5.png'),  // 1600×640（新しいテロップ。収まった後も、飛翔中も、この1枚）
   flash: [1, 2, 3, 4, 5, 6].map((i) => loadImage(`assets/flash-${i}.png`)),  // 640×640・中心 (320,320)
   smoke: [1, 2, 3, 4].map((i) => loadImage(`assets/smoke-${i}.png`)),        // 480×480・中心 (240,240)
   shell: loadImage('assets/shell-1.png'),         // 160×160・薬莢
-  run: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => loadImage(`assets/run-${i}.png`)),  // 960×960・走り（左向き）
-  stop: loadImage('assets/run-stop.png'),         // 急停止（前のめり・土煙つき）
+  runfront: [1, 2, 3, 4, 5].map((i) => loadImage(`assets/runfront-${i}.png`)),  // 960×960・3/4正面の走り（1〜4をループ、5は横向きへのつなぎ）
+  stop: loadImage('assets/run-stop.png'),         // 急停止（横向き・前のめり・土煙つき）
 };
 const TITLE_TELOP_RATIO = 640 / 1600;
 
@@ -509,27 +508,38 @@ function catPose(t) {
   return { idx: 0, flashIdx: -1 };
 }
 
-// 登場の前半: 右奥から走って来て、定位置の手前で止まる。打ち出し前（launchSec より前）だけ使う
-// 戻り値: 描く絵・中心の位置・大きさ（定位置の猫と同じ基準。走りの絵の接地線を猫の接地線に合わせる）
+// 登場の前半: 右奥から正面の走りで寄って来て（4コマをループ）、横向きに回り（つなぎ1コマ）、急停止する。
+// 打ち出し前（launchSec より前）だけ使う。戻り値: 描く絵・中心の位置・大きさ・ずらし量（dy）
+// 絵の接地線（足元）を、猫の定位置の接地線（絵の y=catFeetY）に合わせる。絵ごとに足元の位置が違うので、コマごとに計算する
 function runPose(t, L) {
   const T = CONFIG.title;
   const C = { x: L.kv.x + L.kv.size / 2, y: L.kv.y + L.kv.size / 2 };
   const K = L.kv.size;
-  const feetShift = (T.catFeetY - T.runFeetY) * L.kv.k;   // 走りの絵の足元を、猫の定位置の足元（絵の y=726）に合わせる（上へずらす）
+  // 絵の中の足元 feetY を、猫の定位置の足元に合わせるための、中心からのずらし量（大きさに比例）
+  const dyFor = (feetY, scale) => (T.catFeetY - feetY) * L.kv.k * scale;
+  const loopN = T.runFrontFeetY.length;                  // 正面の走りのコマ数（4）
+  const turnEnd = T.runSec + T.turnSec;
   if (t < T.runSec) {
     const p = Math.min(1, t / T.runSec);
     const S = { x: C.x + K * T.runFromX, y: C.y + K * T.runFromY };
-    const scale = T.runStartScale + (1 - T.runStartScale) * Math.pow(p, 1.3);   // 手前へ来るほど大きく
+    const scale = T.runStartScale + (T.runFrontScale - T.runStartScale) * Math.pow(p, 1.3);   // 手前へ来るほど大きく
+    const i = Math.floor(t * T.runFps) % loopN;
     return {
-      img: TITLE_IMAGES.run[Math.floor(t * T.runFps) % TITLE_IMAGES.run.length],
+      img: TITLE_IMAGES.runfront[i],
       x: S.x + (C.x - S.x) * p,
       y: S.y + (C.y - S.y) * p,
       scale,
-      dy: feetShift * scale,
+      dy: dyFor(T.runFrontFeetY[i], scale),
     };
   }
-  if (t < T.runSec + T.stopSec) {
-    return { img: TITLE_IMAGES.stop, x: C.x, y: C.y, scale: 1, dy: feetShift };
+  if (t < turnEnd) {
+    // 横向きに回りかける（つなぎ）。大きさは正面の最後から、定位置の大きさ（1）へ
+    const p = (t - T.runSec) / T.turnSec;
+    const scale = T.runFrontScale + (1 - T.runFrontScale) * easeOut(p);
+    return { img: TITLE_IMAGES.runfront[loopN], x: C.x, y: C.y, scale, dy: dyFor(T.runTurnFeetY, scale) };
+  }
+  if (t < turnEnd + T.stopSec) {
+    return { img: TITLE_IMAGES.stop, x: C.x, y: C.y, scale: 1, dy: dyFor(T.runFeetY, 1) };
   }
   return null;
 }
@@ -577,20 +587,18 @@ function easeOutBack(p) {
 }
 
 // 飛翔中のテロップの姿（lt: 打ち出してからの秒数）。奥の小さい状態から最終サイズへ
-// 戻り値: 位置・大きさ・使う絵（'fly-3' 奥 / 'fly-2' / 'fly-1' 手前 / 'final' 収まった後）
+// 戻り値: 位置・大きさ・ぼかし（px。奥ほど速く流れて見えるので強い）・'fly'（飛翔中）／'final'（収まった後）
+// 飛翔中も収まった後も、同じテロップの絵を使う（旧テロップの飛翔コマは使わない）
 function telopPose(lt, L, muzzle) {
   const T = CONFIG.title;
   const p = Math.min(1, Math.max(0, lt / T.flySec));
   const e = Math.pow(p, 1.4);                       // 位置: 奥ではゆっくり、手前へ迫るほど速く中央へ
   const scale = 0.12 + 0.88 * easeOutBack(p);       // 大きさ: 奥の小さい状態から、行き過ぎて戻る
-  let which = 'final';
-  if (p < 0.35) which = 'fly-3';
-  else if (p < 0.7) which = 'fly-2';
-  else if (p < 1) which = 'fly-1';
   return {
     p,
     scale,
-    which,
+    which: p < 1 ? 'fly' : 'final',
+    blur: T.flyBlurPx * (1 - p),                    // ぼかし: 飛んでいる間だけ。収まる頃に消える
     x: muzzle.x + (L.telop.cx - muzzle.x) * e,
     y: muzzle.y + (L.telop.cy - muzzle.y) * e,
   };
@@ -705,8 +713,9 @@ function drawTitle(ctx, game, w, h) {
     ky = amp * (n % 2 ? 1 : -0.6);
   }
   // 猫が近づくと画面がわずかに寄る（猫の位置を中心に。打ち出しの後に元へ戻る）
+  // 寄った後は、打ち出しまでその大きさを保つ（回る・止まる間に戻らないように）
   let zoom = 1;
-  if (t < T.runSec) zoom = 1 + T.zoomAmt * Math.pow(t / T.runSec, 2);
+  if (t < launch) zoom = 1 + T.zoomAmt * Math.pow(Math.min(1, t / T.runSec), 2);
   else if (t < land) zoom = 1 + T.zoomAmt * (1 - Math.min(1, Math.max(0, (t - launch) / T.flySec)));
   const zc = { x: L.kv.x + L.kv.size / 2, y: L.kv.y + L.kv.size / 2 };
   ctx.save();
@@ -841,7 +850,11 @@ function drawTitle(ctx, game, w, h) {
         }
       }
     } else {
-      drawCentered(ctx, TITLE_IMAGES.fly[{ 'fly-3': 0, 'fly-2': 1, 'fly-1': 2 }[tp.which]], tp.x, tp.y, L.telop.w * tp.scale, L.telop.h * tp.scale, Math.min(1, tp.p * 6));
+      // 飛翔中: 同じテロップを、ぼかしながら奥→手前へ（ぼかすと、速く飛んでいるように見える）
+      ctx.save();
+      ctx.filter = `blur(${tp.blur.toFixed(2)}px)`;
+      drawCentered(ctx, TITLE_IMAGES.telop, tp.x, tp.y, L.telop.w * tp.scale, L.telop.h * tp.scale, Math.min(1, tp.p * 6));
+      ctx.restore();
     }
   }
 

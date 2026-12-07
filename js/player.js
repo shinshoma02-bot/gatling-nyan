@@ -2,8 +2,8 @@
 // 絵は横向き（左向きが正）。狙い（なければ移動）の左右で反転させ、回転はさせない。
 // 絵の切り替え:
 //   止まっている → base（立ち絵）
-//   移動中 → walk-1〜8 をループ（毎秒 walkFps コマ）
-//   撃っている間 → walkf-1〜8（口を開けて威嚇する歩行コマ。歩行と同じ番号・同じタイミング）
+//   移動中 → walk-1〜8 をループ（描き起こし。110ms/コマが基準。移動の速さに連動）
+//   撃っている間 → walkf-1〜8（口を開けて威嚇する歩行コマ。歩行と同じ番号・同じタイミング。足元・銃口は前のまま）
 //                  止まって撃っているときは、今のコマで止める
 //   被ダメ直後（hurtSec の間）→ walkh-1〜8（やられ顔）。歩行と同じ番号。オーバーヒート中は出さない
 //   オーバーヒート中 → overheat
@@ -84,12 +84,15 @@ class Player {
     const st = this.state();
     if (st === 'hurt') {
       const idx = this.frameIndex();
-      return { img: WALKH_IMAGES[idx], feet: s.walkFeet, scale: s.walkScale, muzzle: s.muzzle.hurt[idx] };
+      return { img: WALKH_IMAGES[idx], feet: s.fireFeet, scale: s.walkScale, muzzle: s.muzzle.hurt[idx] };
     }
-    if (st === 'walk' || st === 'threat') {
+    if (st === 'threat') {
       const idx = this.frameIndex();
-      const img = st === 'threat' ? WALKF_IMAGES[idx] : WALK_IMAGES[idx];
-      return { img, feet: s.walkFeet, scale: s.walkScale, muzzle: s.muzzle.walk[idx] };
+      return { img: WALKF_IMAGES[idx], feet: s.fireFeet, scale: s.walkScale, muzzle: s.muzzle.fire[idx] };
+    }
+    if (st === 'walk') {
+      const idx = this.frameIndex();
+      return { img: WALK_IMAGES[idx], feet: s.walkFeet, scale: s.walkScale, muzzle: s.muzzle.walk[idx] };
     }
     if (st === 'overheat') {
       return { img: PLAYER_IMAGES.overheat, feet: s.feet, scale: 1, muzzle: s.muzzle.overheat };

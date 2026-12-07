@@ -98,11 +98,13 @@ function check(name, ok, detail = '') {
     game.input.keys.delete('right');
     return { changes, distinct: seen.size, movingState, stopped, firingWhileWalking, fChanges, fDistinct: fSeen.size, shotsWhileWalking, fOk, backToWalk };
   });
-  check('移動中は歩行コマが進む（毎秒約11コマ）', anim.changes >= 9 && anim.changes <= 13, `changes/s=${anim.changes}`);
+  // 基準は walkFps（110ms/コマ＝毎秒約9コマ）。撃ちながらは移動が遅くなるので、コマ送りも少し遅くなる
+  const fps = await page.evaluate(() => CONFIG.player.sprite.walkFps);
+  check('移動中は歩行コマが進む（毎秒約9コマ・110ms/コマ）', anim.changes >= fps * 0.8 && anim.changes <= fps * 1.2, `changes/s=${anim.changes} fps=${fps.toFixed(2)}`);
   check('歩行は8コマすべてを使う', anim.distinct === 8, `distinct=${anim.distinct}`);
   check('移動中の状態は walk', anim.movingState === 'walk', anim.movingState);
   check('止まると立ち絵（base）に戻る', anim.stopped === 'base', anim.stopped);
-  check('撃ちながら歩いても歩行コマが進む（毎秒約11コマ）', anim.fChanges >= 9 && anim.fChanges <= 13 && anim.shotsWhileWalking > 0, `changes/s=${anim.fChanges} shots=${anim.shotsWhileWalking}`);
+  check('撃ちながら歩いても歩行コマが進む（毎秒約9コマ前後）', anim.fChanges >= fps * 0.6 && anim.fChanges <= fps * 1.2 && anim.shotsWhileWalking > 0, `changes/s=${anim.fChanges} shots=${anim.shotsWhileWalking}`);
   check('撃ちながら歩いても8コマすべてを使う', anim.fDistinct === 8, `distinct=${anim.fDistinct}`);
   check('撃ちながら歩くと威嚇版（threat）のコマを使う', anim.firingWhileWalking === 'threat' && anim.fOk, anim.firingWhileWalking);
   check('撃つのをやめると通常版の歩行に戻る', anim.backToWalk.state === 'walk' && anim.backToWalk.img, JSON.stringify(anim.backToWalk));
@@ -124,20 +126,29 @@ function check(name, ok, detail = '') {
   check('止まって撃つ間は威嚇版のコマを使う（コマは1つに固定）', standFire.ok && standFire.frames === 1, JSON.stringify(standFire));
 
   // ---- 歩行コマごとの銃口: 各コマの銃口を使う（実測した値と一致） ----
+  // 歩行（walk-1〜8）は muzzle.walk、撃ちながらの威嚇版（walkf-1〜8）は muzzle.fire。どちらも同じ番号のコマで使う
   const muz = await page.evaluate(() => {
     const p = game.player;
-    p.moving = true;
-    const out = [];
-    for (let i = 0; i < CONFIG.player.sprite.walkFrames; i++) {
-      p.walkT = (i + 0.5) / CONFIG.player.sprite.walkFps;   // そのコマの真ん中
-      const info = p.spriteInfo();
-      out.push({ idx: p.frameIndex(), img: info.img !== undefined, m: info.muzzle, want: CONFIG.player.sprite.muzzle.walk[i] });
-    }
-    p.moving = false;
-    return out;
+    const S = CONFIG.player.sprite;
+    const run = (firing) => {
+      p.moving = true; p.gatling.firing = firing; p.hurtLeft = 0;
+      const out = [];
+      for (let i = 0; i < S.walkFrames; i++) {
+        p.walkT = (i + 0.5) / S.walkFps;   // そのコマの真ん中
+        const info = p.spriteInfo();
+        const img = firing ? WALKF_IMAGES[i] : WALK_IMAGES[i];
+        out.push({ idx: p.frameIndex(), img: info.img === img, m: info.muzzle, want: (firing ? S.muzzle.fire : S.muzzle.walk)[i] });
+      }
+      return out;
+    };
+    const walk = run(false);
+    const fire = run(true);
+    p.moving = false; p.gatling.firing = false;
+    return { walk, fire };
   });
-  check('歩行コマごとに、そのコマの銃口を使う（通常版・威嚇版とも）', muz.every((o) => o.img && o.m.x === o.want.x && o.m.y === o.want.y));
-  check('歩行コマの銃口は8コマで同じではない（コマごとに違う）', new Set(muz.map((o) => o.m.x + ',' + o.m.y)).size >= 6, `distinct=${new Set(muz.map((o) => o.m.x + ',' + o.m.y)).size}`);
+  check('歩行コマごとに、そのコマの絵と銃口を使う（walk-1〜8・描き起こし）', muz.walk.every((o) => o.img && o.m.x === o.want.x && o.m.y === o.want.y), JSON.stringify(muz.walk.filter((o) => !o.img || o.m.x !== o.want.x)));
+  check('撃ちながらの歩行（威嚇版）は、今の絵と銃口を使う', muz.fire.every((o) => o.img && o.m.x === o.want.x && o.m.y === o.want.y));
+  check('歩行コマの銃口は8コマで同じではない（コマごとに違う）', new Set(muz.walk.map((o) => o.m.x + ',' + o.m.y)).size >= 6, `distinct=${new Set(muz.walk.map((o) => o.m.x + ',' + o.m.y)).size}`);
 
   // ---- 射撃の見た目: 撃つと銃口フラッシュか硝煙が出る。オーバーヒート中は出ない ----
   const fxTest = await page.evaluate(() => {
