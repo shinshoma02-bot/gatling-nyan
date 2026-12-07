@@ -32,9 +32,10 @@ class Snack {
     ctx.beginPath();
     ctx.ellipse(this.x, this.y + 5, 7, 3, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#ffb3d1';
-    ctx.fillRect(this.x - 6, y - 5, 12, 10);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(this.x - 6, y - 1, 12, 2);
+    // 絵（光る小魚）。絵が読めない時は、小さな四角で代わりに描く
+    if (!drawArt(ctx, ART.snack, this.x, y, 38, ART_ANCHORS.snack)) {
+      ctx.fillStyle = '#ffb3d1';
+      ctx.fillRect(this.x - 6, y - 5, 12, 10);
+    }
   }
 }

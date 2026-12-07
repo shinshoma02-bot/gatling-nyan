@@ -1,4 +1,6 @@
-// リビング（夜の部屋）: 背景の描画と障害物（家具）の当たり判定
+// リビング（夜の部屋）: 背景の絵と、家具の当たり判定
+// 家具は、絵で見える形に合わせる。丸い家具は円（cx, cy, r）、四角いものは長方形（x, y, w, h）
+// 判定は絵の座標（部屋の座標）で決める。絵と判定がずれないように、絵の画素で測った
 class Stage {
   constructor() {
     const { w, h, wall } = CONFIG.room;
@@ -6,16 +8,18 @@ class Stage {
     this.h = h;
     this.wall = wall;
 
-    // 家具（障害物）。x,y は左上、w,h は大きさ（ワールド単位）
     this.obstacles = [
-      { name: 'sofa',  x: 90,  y: 130, w: 320, h: 130, color: '#5b3a5e' },
-      { name: 'table', x: 480, y: 440, w: 240, h: 150, color: '#8a5a3b' },
-      { name: 'tv',    x: 800, y: 110, w: 280, h: 70,  color: '#2b2b33' },
-      { name: 'shelf', x: 1000, y: 520, w: 90, h: 320, color: '#6b4f36' },
-      { name: 'chair', x: 170, y: 760, w: 90, h: 90,  color: '#7a6a4f' },
+      // 猫タワー（丸い台座と、丸い寝床の列）
+      { name: 'cat-tower', shape: 'circle', cx: 240, cy: 210, r: 130 },
+      { name: 'cat-tower-bowl', shape: 'circle', cx: 120, cy: 115, r: 70 },
+      // ローテーブル（中央の丸いテーブル。ラグは通り抜けられる）
+      { name: 'table', shape: 'circle', cx: 957, cy: 480, r: 108 },
+      // ランプ（左下の丸い台）
+      { name: 'lamp', shape: 'circle', cx: 292, cy: 827, r: 86 },
+      // L字のソファ（横の座面と、右の背もたれ）
+      { name: 'sofa-base', x: 1090, y: 745, w: 730, h: 295 },
+      { name: 'sofa-back', x: 1565, y: 495, w: 255, h: 485 },
     ];
-
-    this.background = this.buildBackground();
   }
 
   // 歩ける範囲（壁の内側）。体の半径ぶん内側に寄せる
@@ -25,12 +29,26 @@ class Stage {
     body.y = Math.min(Math.max(body.y, m), this.h - m);
   }
 
+  // 体（円）と家具の、一番近い点までの距離（重なっていれば 0 以下）と、その点
+  // 円の家具は中心からの距離、四角は辺の上の一番近い点で測る
+  nearestOnObstacle(r, x, y) {
+    if (r.shape === 'circle') {
+      const dx = x - r.cx;
+      const dy = y - r.cy;
+      const d = Math.hypot(dx, dy);
+      return { d: d - r.r, dx, dy, dist: d, circle: true };
+    }
+    const cx = Math.min(Math.max(x, r.x), r.x + r.w);
+    const cy = Math.min(Math.max(y, r.y), r.y + r.h);
+    const dx = x - cx;
+    const dy = y - cy;
+    return { d: Math.hypot(dx, dy), dx, dy, dist: Math.hypot(dx, dy), circle: false, cx, cy };
+  }
+
   // 円（体）が家具に重なっているか（敵の出現位置の判定用）
   overlapsObstacle(body) {
     for (const r of this.obstacles) {
-      const cx = Math.min(Math.max(body.x, r.x), r.x + r.w);
-      const cy = Math.min(Math.max(body.y, r.y), r.y + r.h);
-      if (Math.hypot(body.x - cx, body.y - cy) < body.radius) return true;
+      if (this.nearestOnObstacle(r, body.x, body.y).d < body.radius) return true;
     }
     return false;
   }
@@ -38,19 +56,27 @@ class Stage {
   // 円（体）を家具の外へ押し出す。1回の移動量が小さい前提で、軸ごとに呼ぶ
   pushOutOfObstacles(body) {
     for (const r of this.obstacles) {
-      const cx = Math.min(Math.max(body.x, r.x), r.x + r.w);
-      const cy = Math.min(Math.max(body.y, r.y), r.y + r.h);
-      const dx = body.x - cx;
-      const dy = body.y - cy;
-      const d = Math.hypot(dx, dy);
-      if (d >= body.radius) continue;
-
-      if (d > 0.0001) {
-        const push = (body.radius - d) / d;
-        body.x += dx * push;
-        body.y += dy * push;
+      const n = this.nearestOnObstacle(r, body.x, body.y);
+      if (n.d >= body.radius) continue;
+      if (n.circle) {
+        // 丸い家具: 中心から外向きに、体の半径ぶん離れた所へ
+        const need = r.r + body.radius;
+        if (n.dist > 0.0001) {
+          const k = need / n.dist;
+          body.x = r.cx + n.dx * k;
+          body.y = r.cy + n.dy * k;
+        } else {
+          body.x = r.cx + need;
+        }
+        continue;
+      }
+      // 四角い家具
+      if (n.dist > 0.0001) {
+        const push = (body.radius - n.dist) / n.dist;
+        body.x += n.dx * push;
+        body.y += n.dy * push;
       } else {
-        // 円の中心が家具の内側に入った場合は、一番近い辺へ出す（まれ）
+        // 体の中心が家具の内側に入った場合は、一番近い辺へ出す（まれ）
         const left = body.x - r.x;
         const right = r.x + r.w - body.x;
         const top = body.y - r.y;
@@ -64,86 +90,13 @@ class Stage {
     }
   }
 
-  // 背景（床・ラグ・壁・夜の明かり）を一度だけオフスクリーンに描いておく
-  buildBackground() {
-    const c = document.createElement('canvas');
-    c.width = this.w;
-    c.height = this.h;
-    const g = c.getContext('2d');
-    const { wall } = this;
-
-    // 床: 木目の板張り（板ごとに少しだけ色を変える）
-    g.fillStyle = '#4a3a2c';
-    g.fillRect(0, 0, this.w, this.h);
-    const plank = 60;
-    for (let x = 0, i = 0; x < this.w; x += plank, i++) {
-      g.fillStyle = i % 2 ? '#4f3e2e' : '#463827';
-      g.fillRect(x, 0, plank, this.h);
-      g.fillStyle = 'rgba(0,0,0,0.25)';
-      g.fillRect(x, 0, 2, this.h);
-    }
-
-    // ラグ（床の模様。通り抜けられる）
-    g.fillStyle = '#7a2e3a';
-    roundRect(g, 330, 560, 380, 260, 18);
-    g.fill();
-    g.strokeStyle = '#d9a35b';
-    g.lineWidth = 6;
-    roundRect(g, 348, 578, 344, 224, 12);
-    g.stroke();
-
-    // 壁（外周の枠）
-    g.fillStyle = '#2a2433';
-    g.fillRect(0, 0, this.w, wall);
-    g.fillRect(0, this.h - wall, this.w, wall);
-    g.fillRect(0, 0, wall, this.h);
-    g.fillRect(this.w - wall, 0, wall, this.h);
-
-    // 窓（上の壁に月明かり）
-    g.fillStyle = '#1b2446';
-    g.fillRect(560, 4, 80, wall - 8);
-    g.fillStyle = 'rgba(190,210,255,0.85)';
-    g.beginPath();
-    g.arc(600, 22, 10, 0, Math.PI * 2);
-    g.fill();
-
-    // 夜の暗さ + 天井の明かりの円（部屋の中心）
-    g.fillStyle = 'rgba(8,6,22,0.5)';
-    g.fillRect(0, 0, this.w, this.h);
-    const grad = g.createRadialGradient(600, 600, 60, 600, 600, 560);
-    grad.addColorStop(0, 'rgba(255,214,150,0.35)');
-    grad.addColorStop(1, 'rgba(255,214,150,0)');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, this.w, this.h);
-
-    return c;
-  }
-
+  // 背景: 夜のリビングの絵を、部屋の大きさのまま描く（家具も絵の中にある）
   draw(ctx) {
-    ctx.drawImage(this.background, 0, 0);
-
-    // 家具: 本体＋上面の明るい面で立体感を出す
-    for (const r of this.obstacles) {
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.fillRect(r.x + 6, r.y + 8, r.w, r.h);
-      ctx.fillStyle = r.color;
-      ctx.fillRect(r.x, r.y, r.w, r.h);
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      ctx.fillRect(r.x + 4, r.y + 4, r.w - 8, r.h * 0.35);
-      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(r.x, r.y, r.w, r.h);
+    if (ART.stage.complete && ART.stage.naturalWidth) {
+      ctx.drawImage(ART.stage, 0, 0, this.w, this.h);
+    } else {
+      ctx.fillStyle = '#1b2446';
+      ctx.fillRect(0, 0, this.w, this.h);
     }
   }
-}
-
-// 角丸の四角形のパスを作る（描画の補助）
-function roundRect(g, x, y, w, h, r) {
-  g.beginPath();
-  g.moveTo(x + r, y);
-  g.arcTo(x + w, y, x + w, y + h, r);
-  g.arcTo(x + w, y + h, x, y + h, r);
-  g.arcTo(x, y + h, x, y, r);
-  g.arcTo(x, y, x + w, y, r);
-  g.closePath();
 }

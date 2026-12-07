@@ -41,61 +41,28 @@ class Rat {
   }
 
   draw(ctx, player) {
-    const ang = Math.atan2(player.y - this.y, player.x - this.x);
-    const wob = Math.sin(this.phase) * 2;
-    const k = this.radius / 14; // 種類ごとの大きさ
+    // 影（足元）。今の大きさ（種類ごとの半径）に合わせる
+    const k = this.radius / 14;
     ctx.save();
     ctx.translate(this.x, this.y);
-    ctx.scale(k, k);
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath();
-    ctx.ellipse(2, 4, 14, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(2 * k, 4 * k, 14 * k, 10 * k, 0, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.rotate(ang);
-    // しっぽ
-    ctx.strokeStyle = '#d68a9a';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-10, 0);
-    ctx.quadraticCurveTo(-22, wob * 2, -20, -8 + wob);
-    ctx.stroke();
-    // 体（種類で色を変える）
-    const body = this.kind === 'fast' ? '#c9b48a' : this.kind === 'large' ? '#6f6577' : this.kind === 'captain' ? '#5d6e8a' : '#9a8f9e';
-    ctx.fillStyle = this.flash > 0 ? '#ffffff' : body;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 13, 10, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // 耳（内側はピンク）
-    ctx.fillStyle = '#7d7283';
-    ctx.beginPath();
-    ctx.arc(-2, -9, 5, 0, Math.PI * 2);
-    ctx.arc(-2, 9, 5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#e9a7b5';
-    ctx.beginPath();
-    ctx.arc(-2, -9, 2.5, 0, Math.PI * 2);
-    ctx.arc(-2, 9, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-    // 目と鼻
-    ctx.fillStyle = '#c0182b';
-    ctx.beginPath();
-    ctx.arc(8, -4, 1.8, 0, Math.PI * 2);
-    ctx.arc(8, 4, 1.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#e9a7b5';
-    ctx.beginPath();
-    ctx.arc(12, 0, 2, 0, Math.PI * 2);
-    ctx.fill();
-    // 隊長の印（頭のリボン）
-    if (this.kind === 'captain') {
-      ctx.fillStyle = '#ffd34e';
+    ctx.restore();
+    // 絵（静止画1枚。左向きが元の絵。猫が右にいる時は反転して、進む向きに合わせる）
+    const key = { rat: 'normal', fast: 'fast', large: 'big', captain: 'captain' }[this.kind] || 'normal';
+    const flip = player.x > this.x;
+    const filter = this.flash > 0 ? ART_FLASH : null;
+    if (!drawArt(ctx, ART.mouse[key], this.x, this.y, this.radius * 3.2, ART_ANCHORS.mouse[key], { flip, filter })) {
+      // 絵が読めない時は、丸で代わりに描く
+      ctx.fillStyle = '#9a8f9e';
       ctx.beginPath();
-      ctx.arc(-4, 0, 4, 0, Math.PI * 2);
+      ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.restore();
   }
+
 }
 
 // ロボット掃除機（ボス）: 近づく → 直進突撃 → 休み を繰り返す。近くのプレイヤーを吸い込む
@@ -190,45 +157,36 @@ class Boss {
   draw(ctx, player) {
     const c = CONFIG.enemies.boss;
     const r = this.radius;
+    // 影
     ctx.save();
     ctx.translate(this.x, this.y);
-    // 影
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath();
     ctx.ellipse(4, 8, r, r * 0.9, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
     // 吸い込みの輪（近くにいると見える）
     const d = Math.hypot(this.x - player.x, this.y - player.y);
     if (d < c.suctionRange) {
+      ctx.save();
+      ctx.translate(this.x, this.y);
       ctx.strokeStyle = 'rgba(150,200,255,0.25)';
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(0, 0, c.suctionRange * 0.6, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.restore();
     }
-    // 本体の円盤。突撃中は赤くなる
-    const body = this.flash > 0 ? '#ffffff' : this.charging() ? '#8a3a3a' : '#3c4658';
-    ctx.fillStyle = body;
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#1b2030';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    // ブラシ（回転して見える線）
-    ctx.strokeStyle = '#8f9bb3';
-    ctx.lineWidth = 3;
-    const ang = this.phaseLeft * 6;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.7, ang, ang + Math.PI * 0.9);
-    ctx.stroke();
-    // センサー（青いランプ）
-    ctx.fillStyle = this.charging() ? '#ff5050' : '#66ccff';
-    ctx.beginPath();
-    ctx.arc(r * 0.45, 0, 5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    // 絵（真上から見た円盤）。被弾で白く光り、突撃中は赤く染まる
+    const filter = this.flash > 0 ? ART_FLASH : this.charging() ? ART_CHARGE : null;
+    if (!drawArt(ctx, ART.boss, this.x, this.y, r * 2.3, ART_ANCHORS.boss, { filter })) {
+      ctx.fillStyle = '#3c4658';
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
+
 }
 
 // 敵の出現と管理

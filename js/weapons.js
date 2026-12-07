@@ -174,7 +174,11 @@ class Bullet {
   // 家具の中にいるか
   insideObstacle(stage) {
     for (const r of stage.obstacles) {
-      if (this.x > r.x && this.x < r.x + r.w && this.y > r.y && this.y < r.y + r.h) return true;
+      if (r.shape === 'circle') {
+        if (Math.hypot(this.x - r.cx, this.y - r.cy) < r.r) return true;
+      } else if (this.x > r.x && this.x < r.x + r.w && this.y > r.y && this.y < r.y + r.h) {
+        return true;
+      }
     }
     return false;
   }

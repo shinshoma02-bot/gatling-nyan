@@ -46,6 +46,8 @@ function check(name, ok, detail = '') {
   await pc.evaluate(() => { game.frozen = true; game.start(); game.enemies.timer = 1e9; });
 
   // 移動速度: 右キーを1秒押す → 標準180 × 0.8 = 144 px/s
+  // 家具のない所から測る（新しい部屋の配置に合わせる）
+  await pc.evaluate(() => { game.player.x = 400; game.player.y = 700; });
   let x0 = await pc.evaluate(() => game.player.x);
   await pc.keyboard.down('KeyD');
   await pc.evaluate(() => game.simulate(1));
@@ -66,12 +68,13 @@ function check(name, ok, detail = '') {
   check('斜め移動も 0.5秒で 72 px（速度は増えない）', Math.abs(dist - 72) < 0.5, `dist=${dist.toFixed(2)}`);
 
   // 家具（ソファ x:90-410, y:130-260）へ真下から突っ込んでも中に入らない
-  await pc.evaluate(() => { game.player.x = 250; game.player.y = 330; });
+  // ソファ（下の横の座面）の真下から、上へ進む
+  await pc.evaluate(() => { game.player.x = 1300; game.player.y = 1062; });
   await pc.keyboard.down('KeyW');
   await pc.evaluate(() => game.simulate(2));
   await pc.keyboard.up('KeyW');
   const sofa = await pc.evaluate(() => {
-    const r = game.stage.obstacles[0];
+    const r = game.stage.obstacles.find((o) => o.name === 'sofa-base');
     const p = game.player;
     const inside = p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h;
     return { y: p.y, inside, bottom: r.y + r.h };
@@ -84,7 +87,8 @@ function check(name, ok, detail = '') {
   await pc.evaluate(() => game.simulate(3));
   await pc.keyboard.up('KeyA');
   const wallX = await pc.evaluate(() => game.player.x);
-  check('壁の内側で止まる', wallX >= 40 + 18 - 0.01 && wallX < 70, `x=${wallX.toFixed(2)}`);
+  // 壁は絵の端（余白0）。体の半径（18）の分だけ内側で止まる
+  check('壁の内側で止まる', wallX >= 18 - 0.01 && wallX < 40, `x=${wallX.toFixed(2)}`);
 
   // 仮想スティック（スマホ想定の touch ポインタ）: 右へ強く押すと右へ動く
   await pc.evaluate(() => { game.player.x = 600; game.player.y = 900; });

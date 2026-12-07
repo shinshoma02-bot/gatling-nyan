@@ -15,7 +15,7 @@ function check(name, ok, detail = '') {
 const SETUP = () => {
   game.frozen = true; game.start(); game.enemies.timer = 1e9;
   game.enemies.list = [];
-  const p = game.player; p.x = 600; p.y = 900;
+  const p = game.player; p.x = 700; p.y = 900;   // 家具（ランプ・テーブル）から離れた所
   const r = new Rat(p.x + 250, p.y); r.speed = 0;
   game.enemies.list.push(r);
   game.player.gatling.spin = 0;
@@ -67,7 +67,7 @@ const SETUP = () => {
     // マウスを画面の外へ出した状態にして、そこから始める
     game.input.mouseAim = null;
     game.enemies.list = [];
-    const p = game.player; p.x = 600; p.y = 900; p.gatling.spin = 0; p.gatling.overheated = false;
+    const p = game.player; p.x = 700; p.y = 900;   // 家具（ランプ・テーブル）から離れた所 p.gatling.spin = 0; p.gatling.overheated = false;
     const l = new Rat(p.x - 250, p.y); l.speed = 0; l.hp = 1e9; game.enemies.list.push(l);   // 自動ねらいは左の敵
     game.simulate(0.02);
   });

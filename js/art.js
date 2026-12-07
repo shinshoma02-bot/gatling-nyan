@@ -1,0 +1,51 @@
+// 絵素材の読み込みと描き方（敵・ボス・おやつ・ステージ）
+// 絵は「絵の中の anchor の点」を、ゲーム上の位置 (x, y) に合わせて描く
+function artImage(src) {
+  const img = new Image();
+  img.src = src;
+  return img;
+}
+
+const ART = {
+  mouse: {
+    normal: artImage('assets/mouse-normal.png'),   // 480×480・左向き
+    fast: artImage('assets/mouse-fast.png'),
+    big: artImage('assets/mouse-big.png'),
+    captain: artImage('assets/mouse-captain.png'),
+  },
+  boss: artImage('assets/boss-vacuum.png'),         // 640×640・真上から見た円盤
+  snack: artImage('assets/item-snack.png'),         // 480×480・光る小魚
+  stage: artImage('assets/stage-living-night.png'), // 1920×1080・真上から見た部屋
+};
+
+// 絵の中の、体の中心（当たり判定の中心に合わせる点）。絵の画素の座標
+const ART_ANCHORS = {
+  mouse: {
+    normal: { x: 240, y: 340 },
+    fast: { x: 240, y: 372 },
+    big: { x: 240, y: 340 },
+    captain: { x: 240, y: 262 },
+  },
+  boss: { x: 320, y: 320 },
+  snack: { x: 240, y: 240 },
+};
+
+// 絵を描く。size は絵の一辺（ワールド単位）。opt.flip で左右反転、opt.filter で色を変える（flash・tint）
+// 絵が読めていなければ false を返す（呼ぶ側が代わりを描く）
+function drawArt(ctx, img, x, y, size, anchor, opt = {}) {
+  if (!img || !img.complete || !img.naturalWidth) return false;
+  const k = size / img.naturalWidth;
+  const w = img.naturalWidth * k;
+  const h = img.naturalHeight * k;
+  ctx.save();
+  ctx.translate(x, y);
+  if (opt.flip) ctx.scale(-1, 1);
+  if (opt.filter) ctx.filter = opt.filter;
+  ctx.drawImage(img, -anchor.x * k, -anchor.y * k, w, h);
+  ctx.restore();
+  return true;
+}
+
+// 白く光る（被弾）／赤く染める（突撃）の見た目
+const ART_FLASH = 'brightness(2.2)';
+const ART_CHARGE = 'sepia(1) saturate(5) hue-rotate(-50deg) brightness(0.95)';
