@@ -74,6 +74,12 @@ const game = {
     return s;
   },
 
+  // タイトルの登場をスキップ: 終わった状態（テロップ収納・文字とボタン）へ一気に進める
+  // 進めるだけなので、飛ばした部分の音は鳴らない（update は今の時刻から先だけ音を出す）
+  skipTitle() {
+    this.titleT = Math.max(this.titleT, titleIntroEnd());
+  },
+
   // 3択の中から選ぶ（i は 0〜2）
   chooseUpgrade(i) {
     if (!this.levelUp) return;
@@ -168,7 +174,7 @@ function update(dt) {
   }
   if (game.pendingLevels > 0) {
     game.pendingLevels -= 1;
-    game.levelUp = { choices: buildChoices(game) };
+    game.levelUp = { choices: buildChoices(game), appearAt: performance.now() };
     Sound.play('levelup');
     Feedback.levelUp(p.x, p.y - 40);
   }
@@ -192,6 +198,7 @@ function endRun(kind) {
   // 新記録かどうかは、保存する前の記録と比べて決める
   game.newRecord = game.score() > game.hiscore;
   game.endFxSpawned = false;
+  game.endAt = performance.now();
   if (game.newRecord) {
     game.hiscore = game.score();
     saveHiscore(game.hiscore);
@@ -295,6 +302,18 @@ game.pressUpgrade = function (i) {
   Sound.play('click');
 };
 
+// タイトルの登場中のタップ・キー: 最初の短い間は無視、その後は登場をスキップする（ボタンは押さない）
+// 返り値: true なら、ここで処理を終える
+function titleIntroInput() {
+  if (game.screen !== 'title') return false;
+  if (game.titleT < CONFIG.title.tapLockSec) return true;
+  if (game.titleT < titleIntroEnd()) {
+    game.skipTitle();
+    return true;
+  }
+  return false;
+}
+
 canvas.addEventListener('pointerdown', (e) => {
   Sound.ensure();
   const x = e.clientX;
@@ -304,6 +323,7 @@ canvas.addEventListener('pointerdown', (e) => {
     if (i >= 0) game.pressUpgrade(i);
     return;
   }
+  if (titleIntroInput()) return;
   if (game.screen !== 'play') {
     const b = game.buttons.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
     if (b) doAction(b.action);
@@ -318,7 +338,10 @@ window.addEventListener('keydown', (e) => {
     if (n !== undefined) game.pressUpgrade(n);
     return;
   }
-  if (game.screen === 'title' && (e.code === 'Enter' || e.code === 'Space')) doAction('start');
+  if (game.screen === 'title' && (e.code === 'Enter' || e.code === 'Space')) {
+    // 登場中のキーはスキップ（最初の短い間は無視）。終わった後に、はじめるを押す
+    if (!titleIntroInput()) doAction('start');
+  }
   if ((game.screen === 'over' || game.screen === 'clear') && e.code === 'KeyR') doAction('start');
 });
 

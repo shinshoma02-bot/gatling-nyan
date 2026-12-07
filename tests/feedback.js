@@ -20,7 +20,7 @@ function check(name, ok, detail = '') {
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   await page.goto(url);
   await page.waitForTimeout(300);
-  const F = await page.evaluate(() => CONFIG.feedback);
+  const F = await page.evaluate(() => ({ ...CONFIG.feedback.small, ...CONFIG.feedback.medium }));
 
   // 1) 数字・被ダメ・レベルアップ・オーバーヒートの状態
   const s = await page.evaluate(() => {
@@ -101,7 +101,7 @@ function check(name, ok, detail = '') {
     Feedback.hit(game.player.x + 34, game.player.y - 60, 4);
     Feedback.hit(game.player.x - 20, game.player.y - 90, 2);
     Feedback.hpBlinkT = 0.3;
-    Feedback.hurtT = CONFIG.feedback.hurtSec * 0.7;
+    Feedback.hurtT = CONFIG.feedback.medium.hurtSec * 0.7;
   });
   await page.waitForTimeout(150);
   await page.screenshot({ path: path.join(outDir, 'fb-hurt.png') });
@@ -109,7 +109,9 @@ function check(name, ok, detail = '') {
   await page.evaluate(() => {
     Feedback.reset();
     Feedback.levelUp(game.player.x, game.player.y - 40);
-    Feedback.flashT = CONFIG.feedback.flashSec * 0.6;
+    Feedback.flashT = CONFIG.feedback.medium.flashSec * 0.6;
+    Feedback.flashDur = CONFIG.feedback.medium.flashSec;
+    Feedback.flashPeak = CONFIG.feedback.medium.flashAlpha;
   });
   await page.waitForTimeout(150);
   await page.screenshot({ path: path.join(outDir, 'fb-levelup.png') });

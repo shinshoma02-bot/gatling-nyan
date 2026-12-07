@@ -219,6 +219,8 @@ const CONFIG = {
     runFromY: -0.45,                 // 走り始めの位置: 定位置から、絵の一辺の何割ぶん上（奥）へ
     runFeetY: 745,                   // 走り・止まりの絵の接地線（絵の中の y）
     catFeetY: 726,                   // 猫の発射アニメの接地線（絵の中の y）。止まりとの差を合わせる
+    tapLockSec: 0.5,                 // 登場の最初の、タップ不可の時間（誤タップ防止）
+    textFadeSec: 0.4,                // 登場が収まった後、文字・ボタンがふわっと出る時間
     launchSec: 1.5,                  // 表示してからテロップが飛び出すまで（= runSec + stopSec + readySec）
     // 迫力の演出（控えめめに調整）
     zoomAmt: 0.06,                   // 猫が近づくと、画面がこれだけ寄る（倍率の増え分）
@@ -244,25 +246,36 @@ const CONFIG = {
   ui: {
     btnDepth: 6,                     // ボタンの下の厚み（px）。押すと、この厚みぶん沈む
     pressMs: 120,                    // 押した反応の長さ（ms）。3択は、この後に選ぶ
+    appearMs: 260,                   // 3択カードが出てくる時間（ms）。終わりの画面の文字も同じ長さ
   },
 
   // スタンプ作者ページ（導線）
   lineUrl: 'https://store.line.me/stickershop/author/1717696/ja',
-  // 演出だけの数値（ゲームの数値・難しさには影響しない）
+  // 演出だけの数値（ゲームの数値・難しさには影響しない）。グレード: 小＝当たりの数字など、中＝レベルアップ・被ダメ、大＝新記録・クリア
   feedback: {
-    popupLifeSec: 0.5,      // ダメージの数字が消えるまで
-    popupRisePx: 22,        // 数字が浮かぶ高さ
-    popupSize: 13,          // 数字の大きさ（小さく・短く）
-    popupMax: 16,           // 同時に出す数字の上限（多い時は古いものから消す）
-    hurtSec: 0.35,          // 被ダメの画面の端の赤
-    hurtAlpha: 0.5,
-    hpBlinkSec: 0.5,        // HPバーの点滅時間
-    hpBlinkHz: 12,
-    sparkCount: 14,         // レベルアップのキラキラの数
-    sparkLifeSec: 0.7,
-    flashSec: 0.25,         // レベルアップの一瞬の明るさ
-    flashAlpha: 0.35,
-    heatBlinkSec: 1.2,      // オーバーヒート開始時の熱ゲージの点滅
-    heatBlinkHz: 6,
+    small: {
+      popupLifeSec: 0.5,    // ダメージの数字が消えるまで
+      popupRisePx: 22,      // 数字が浮かぶ高さ
+      popupSize: 13,        // 数字の大きさ（小さく・短く）
+      popupMax: 16,         // 同時に出す数字の上限（多い時は古いものから消す）
+      hpBlinkSec: 0.5,      // HPバーの点滅時間
+      hpBlinkHz: 12,
+      heatBlinkSec: 1.2,    // オーバーヒート開始時の熱ゲージの点滅
+      heatBlinkHz: 6,
+    },
+    medium: {
+      hurtSec: 0.35,        // 被ダメの画面の端の赤
+      hurtAlpha: 0.5,
+      sparkCount: 14,       // レベルアップのキラキラの数
+      sparkLifeSec: 0.7,
+      flashSec: 0.25,       // レベルアップの一瞬の明るさ
+      flashAlpha: 0.35,
+    },
+    large: {
+      sparkCount: 18,       // 新記録・クリアのキラキラ（中より多く、少し長く）
+      sparkLifeSec: 0.8,
+      flashSec: 0.3,
+      flashAlpha: 0.3,
+    },
   },
 };

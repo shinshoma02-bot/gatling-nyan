@@ -294,7 +294,14 @@ function drawLevelUp(ctx, game, w, h) {
 
   game.levelUp.rects = rects;
   const d = CONFIG.ui.btnDepth;
+  const now = performance.now();
+  const at = game.levelUp.appearAt || 0;
   choices.forEach((c, i) => {
+    // 出現: 少しずつずらして、下から浮かぶように出す（イーズアウト）
+    const ei = easeOut((now - at - i * 60) / CONFIG.ui.appearMs);
+    ctx.save();
+    ctx.globalAlpha = ei;
+    ctx.translate(0, (1 - ei) * 24);
     const r0 = rects[i];
     // ボタンと同じ立体: 下に厚み（縁）。選んだ時は上の面が沈む（ボタンと同じ押し感）
     const sink = d * (game.levelUp.pressI === i ? pressAmount(game.levelUp.pressAt) : 0);
@@ -344,6 +351,7 @@ function drawLevelUp(ctx, game, w, h) {
       ctx.fillText(lvl.text, r.x + 88, r.y + r.h - 18);
       ctx.textAlign = 'center';
     }
+    ctx.restore();
   });
   ctx.restore();
 }

@@ -29,6 +29,9 @@ function check(name, ok, detail = '') {
   await page.waitForTimeout(100);
   await page.screenshot({ path: path.join(outDir, 'm5-title.png') });
 
+  // 登場が終わって、ボタンが出るまで待つ（登場中のタップはスキップになるため）
+  await page.waitForFunction(() => game.buttons.length > 0, null, { timeout: 8000 });
+
   // 「LINEスタンプ作者ページ」を押すと、作者ページが新しいタブで開く
   const btn = await page.evaluate(() => game.buttons.find((b) => b.action === 'line'));
   const popupPromise = page.waitForEvent('popup', { timeout: 3000 }).catch(() => null);
@@ -194,6 +197,9 @@ function check(name, ok, detail = '') {
   check('走り: 手前へ来て定位置（大きさ1）に近づく', run.endAtHome && Math.abs(run.endScale - 1) < 0.02, JSON.stringify(run));
   check('走りの後: 急停止の絵を挟み、その後は撃ち出し（テロップは撃ち出すまで出ない）', run.stopImg && run.after === null && run.sumOk && run.teloOk, JSON.stringify(run));
   // ---- ボタン: 押すと沈む（押し感）。クリック音は音ONのときだけ ----
+  // 登場が終わった時刻まで進めて、ボタンが出ている状態にする
+  await page.evaluate(() => { game.screen = 'title'; game.titleT = titleIntroEnd() + 0.1; });
+  await page.waitForTimeout(60);
   const pressTest = await page.evaluate(() => {
     const b = game.buttons.find((x) => x.action === 'start');
     b.pressedAt = performance.now();
@@ -214,7 +220,7 @@ function check(name, ok, detail = '') {
   });
   check("ボタンは押した直後に沈み、少しで元に戻る", pressTest.full >= 0.99 && pressTest.gone === 0, JSON.stringify(pressTest));
   check("音OFFの時は、クリック音を鳴らさない", pressTest.nodes === 0, `nodes=${pressTest.nodes}`);
-  await page.evaluate(() => { game.screen = 'title'; game.titleT = 3; game.buttons.find((x) => x.action === 'start').pressedAt = performance.now() + 5000; game.simulate(0.001); });
+  await page.evaluate(() => { game.screen = 'title'; game.titleT = titleIntroEnd() + 0.1; game.buttons.find((x) => x.action === 'start').pressedAt = performance.now() + 5000; game.simulate(0.001); });
   await page.waitForTimeout(80);
   await page.screenshot({ path: path.join(outDir, 'm5-button-press.png') });   // 押した「はじめる」（沈んでいる）
   await page.evaluate(() => { game.buttons.find((x) => x.action === 'start').pressedAt = 0; });

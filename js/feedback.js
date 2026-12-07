@@ -1,10 +1,13 @@
 // 「何が起きたか」を伝える演出（画像は使わず、図形と文字だけで描く）
+// 数値は CONFIG.feedback のグレードで決める。小＝当たりの数字など、中＝レベルアップ・被ダメ、大＝新記録・クリア
 // 数値は変えない。見た目と音だけ。音は Sound.play に任せる（音OFFなら鳴らない）
 const Feedback = {
   popups: [],   // ダメージの数字 { x, y0, v, t }
-  sparks: [],   // キラキラ { x, y, vx, vy, t, c }
+  sparks: [],   // キラキラ { x, y, vx, vy, t, life, c }
   hurtT: 0,     // 被ダメの赤の残り時間
-  flashT: 0,    // レベルアップの明るさの残り時間
+  flashT: 0,    // 明るさの残り時間
+  flashDur: 0,  // 明るさの全体の時間
+  flashPeak: 0, // 明るさの最大
   hpBlinkT: 0,  // HPバーの点滅の残り時間
   heatBlinkT: 0,// 熱ゲージの点滅の残り時間
 
@@ -14,10 +17,10 @@ const Feedback = {
     this.hurtT = this.flashT = this.hpBlinkT = this.heatBlinkT = 0;
   },
 
-  // 敵に当たった: 数字を小さくポップさせる
+  // 敵に当たった（小）: 数字を小さくポップさせる
   hit(x, y, amount) {
-    const F = CONFIG.feedback;
-    if (this.popups.length >= F.popupMax) this.popups.shift();
+    const G = CONFIG.feedback.small;
+    if (this.popups.length >= G.popupMax) this.popups.shift();
     this.popups.push({
       x: x + (Math.random() * 12 - 6),
       y0: y,
@@ -26,24 +29,23 @@ const Feedback = {
     });
   },
 
-  // 被ダメ: 画面の端が赤く光り、HPバーが点滅する
+  // 被ダメ（中の赤＋小のHP点滅）: 画面の端が赤く光り、HPバーが点滅する
   hurt() {
-    const F = CONFIG.feedback;
-    this.hurtT = F.hurtSec;
-    this.hpBlinkT = F.hpBlinkSec;
+    this.hurtT = CONFIG.feedback.medium.hurtSec;
+    this.hpBlinkT = CONFIG.feedback.small.hpBlinkSec;
   },
 
-  // レベルアップ: 猫の周りにキラキラ、画面が一瞬明るくなる
-  levelUp(x, y) {
-    this.flashT = CONFIG.feedback.flashSec;
-    this.burst(x, y, CONFIG.feedback.sparkCount);
+  // 明るさ（画面全体が一瞬明るくなる）
+  flash(G) {
+    this.flashDur = G.flashSec;
+    this.flashT = G.flashSec;
+    this.flashPeak = G.flashAlpha;
   },
 
   // キラキラを出す（x, y は描く座標と同じ。ワールドでも画面でも使える）
-  burst(x, y, count) {
-    const F = CONFIG.feedback;
+  burst(x, y, G) {
     const colors = ['#ffe27a', '#ffb3d1', '#fff1d6', '#9fe3ff'];
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < G.sparkCount; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 40 + Math.random() * 50;
       this.sparks.push({
@@ -52,27 +54,41 @@ const Feedback = {
         vx: Math.cos(a) * sp * 0.6,
         vy: -Math.abs(Math.sin(a)) * sp - 50, // 上へ浮く
         t: 0,
+        life: G.sparkLifeSec,
         c: colors[i % colors.length],
       });
     }
   },
 
-  // オーバーヒートの始まり: 熱ゲージが点滅する（警告音は Sound 側）
+  // レベルアップ（中）: 猫の周りにキラキラ、画面が一瞬明るくなる
+  levelUp(x, y) {
+    const G = CONFIG.feedback.medium;
+    this.flash(G);
+    this.burst(x, y, G);
+  },
+
+  // 新記録・クリア（大）: キラキラを多めに、明るさも少し強く
+  celebrate(x, y) {
+    const G = CONFIG.feedback.large;
+    this.flash(G);
+    this.burst(x, y, G);
+  },
+
+  // オーバーヒートの始まり（小）: 熱ゲージが点滅する（警告音は Sound 側）
   overheatStart() {
-    this.heatBlinkT = CONFIG.feedback.heatBlinkSec;
+    this.heatBlinkT = CONFIG.feedback.small.heatBlinkSec;
   },
 
   update(dt) {
-    const F = CONFIG.feedback;
     for (const p of this.popups) p.t += dt;
-    this.popups = this.popups.filter((p) => p.t < F.popupLifeSec);
+    this.popups = this.popups.filter((p) => p.t < CONFIG.feedback.small.popupLifeSec);
     for (const s of this.sparks) {
       s.t += dt;
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       s.vy += 120 * dt; // 少しずつ落ち着く
     }
-    this.sparks = this.sparks.filter((s) => s.t < F.sparkLifeSec);
+    this.sparks = this.sparks.filter((s) => s.t < s.life);
     this.hurtT = Math.max(0, this.hurtT - dt);
     this.flashT = Math.max(0, this.flashT - dt);
     this.hpBlinkT = Math.max(0, this.hpBlinkT - dt);
@@ -81,10 +97,10 @@ const Feedback = {
 
   // 点滅の on/off（残り時間から決める。止まっている時も同じ見た目になる）
   hpBlinkOn() {
-    return this.hpBlinkT > 0 && Math.floor(this.hpBlinkT * CONFIG.feedback.hpBlinkHz) % 2 === 0;
+    return this.hpBlinkT > 0 && Math.floor(this.hpBlinkT * CONFIG.feedback.small.hpBlinkHz) % 2 === 0;
   },
   heatBlinkOn() {
-    return this.heatBlinkT > 0 && Math.floor(this.heatBlinkT * CONFIG.feedback.heatBlinkHz) % 2 === 0;
+    return this.heatBlinkT > 0 && Math.floor(this.heatBlinkT * CONFIG.feedback.small.heatBlinkHz) % 2 === 0;
   },
 
   // ワールド座標の演出（数字・キラキラ）
@@ -94,15 +110,15 @@ const Feedback = {
   },
 
   drawPopups(ctx) {
-    const F = CONFIG.feedback;
+    const G = CONFIG.feedback.small;
     ctx.save();
-    ctx.font = `bold ${F.popupSize}px sans-serif`;
+    ctx.font = `bold ${G.popupSize}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     for (const p of this.popups) {
-      const k = p.t / F.popupLifeSec;                       // 0〜1
-      const rise = F.popupRisePx * (1 - (1 - k) * (1 - k)); // 最初は速く、後は緩やか
+      const k = p.t / G.popupLifeSec;                       // 0〜1
+      const rise = G.popupRisePx * (1 - (1 - k) * (1 - k)); // 最初は速く、後は緩やか
       const alpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
       const pop = k < 0.15 ? 1 + (1 - k / 0.15) * 0.4 : 1;  // 出る瞬間だけ少し大きい
       ctx.save();
@@ -120,10 +136,9 @@ const Feedback = {
   },
 
   drawSparks(ctx) {
-    const F = CONFIG.feedback;
     ctx.save();
     for (const s of this.sparks) {
-      const k = s.t / F.sparkLifeSec;
+      const k = s.t / s.life;
       ctx.globalAlpha = 1 - k;
       ctx.fillStyle = s.c;
       const r = 5 * (1 - k * 0.6);
@@ -138,12 +153,12 @@ const Feedback = {
     ctx.restore();
   },
 
-  // 画面全体の演出（被ダメの端の赤・レベルアップの明るさ）
+  // 画面全体の演出（被ダメの端の赤・明るさ）
   drawScreen(ctx, w, h) {
-    const F = CONFIG.feedback;
+    const M = CONFIG.feedback.medium;
     ctx.save();
     if (this.hurtT > 0) {
-      const a = F.hurtAlpha * (this.hurtT / F.hurtSec);
+      const a = M.hurtAlpha * (this.hurtT / M.hurtSec);
       const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.75);
       g.addColorStop(0, 'rgba(255,40,40,0)');
       g.addColorStop(1, `rgba(255,40,40,${a})`);
@@ -151,7 +166,7 @@ const Feedback = {
       ctx.fillRect(0, 0, w, h);
     }
     if (this.flashT > 0) {
-      ctx.fillStyle = `rgba(255,250,225,${F.flashAlpha * (this.flashT / F.flashSec)})`;
+      ctx.fillStyle = `rgba(255,250,225,${this.flashPeak * (this.flashT / this.flashDur)})`;
       ctx.fillRect(0, 0, w, h);
     }
     ctx.restore();
