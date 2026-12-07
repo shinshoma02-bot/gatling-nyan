@@ -90,18 +90,19 @@ function check(name, ok, detail = '') {
   // 壁は絵の端（余白0）。体の半径（18）の分だけ内側で止まる
   check('壁の内側で止まる', wallX >= 18 - 0.01 && wallX < 40, `x=${wallX.toFixed(2)}`);
 
-  // 仮想スティック（スマホ想定の touch ポインタ）: 右へ強く押すと右へ動く
+  // 移動スティック（スマホ想定の touch ポインタ）: 左下の固定の土台を押して、右へ強く倒すと右へ動く
   await pc.evaluate(() => { game.player.x = 600; game.player.y = 900; });
   await pc.evaluate(() => {
     const c = document.getElementById('game');
+    const base = game.input.layout().left;          // 左下の固定の位置
     const fire = (type, x, y) => c.dispatchEvent(new PointerEvent(type, {
       pointerId: 7, pointerType: 'touch', clientX: x, clientY: y, bubbles: true,
     }));
-    fire('pointerdown', 300, 400);
-    fire('pointermove', 300 + 60, 400); // 半径いっぱい右へ
+    fire('pointerdown', base.x, base.y);
+    fire('pointermove', base.x + 60, base.y); // 半径いっぱい右へ
   });
   const mv = await pc.evaluate(() => game.input.move());
-  check('仮想スティック右倒しで x 方向 +1', Math.abs(mv.x - 1) < 0.01 && Math.abs(mv.y) < 0.01, `move=${JSON.stringify(mv)}`);
+  check('移動スティック右倒しで x 方向 +1', Math.abs(mv.x - 1) < 0.01 && Math.abs(mv.y) < 0.01, `move=${JSON.stringify(mv)}`);
   await pc.evaluate(() => game.simulate(0.5));
   const stickX = await pc.evaluate(() => game.player.x);
   check('スティックで右へ移動', stickX > 600 + 60, `x=${stickX.toFixed(1)}`);
@@ -130,8 +131,9 @@ function check(name, ok, detail = '') {
   await mob.waitForTimeout(300);
   await mob.evaluate(() => {
     const c = document.getElementById('game');
-    c.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 3, pointerType: 'touch', clientX: 100, clientY: 600, bubbles: true }));
-    c.dispatchEvent(new PointerEvent('pointermove', { pointerId: 3, pointerType: 'touch', clientX: 100, clientY: 540, bubbles: true }));
+    const base = game.input.layout().left;
+    c.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 3, pointerType: 'touch', clientX: base.x, clientY: base.y, bubbles: true }));
+    c.dispatchEvent(new PointerEvent('pointermove', { pointerId: 3, pointerType: 'touch', clientX: base.x + 30, clientY: base.y - 30, bubbles: true }));
   });
   await mob.waitForTimeout(150);
   await mob.screenshot({ path: path.join(outDir, 'm1-mobile.png') });

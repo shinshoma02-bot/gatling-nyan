@@ -153,57 +153,86 @@ const SETUP = () => {
   const touch = (type, id, x, y) => mob.evaluate(([t, i, px, py]) => {
     document.getElementById('game').dispatchEvent(new PointerEvent(t, { pointerId: i, pointerType: 'touch', clientX: px, clientY: py, bubbles: true }));
   }, [type, id, x, y]);
+  const L = await mob.evaluate(() => game.input.layout());   // 左下・右下の固定のスティック（土台の中心）
+  const LX = L.left.x, LY = L.left.y, RX = L.right.x, RY = L.right.y, R = L.R;
+  const clearEnemies = () => mob.evaluate(() => { game.enemies.list = []; });
 
-  // 右半分に触れても移動しない・撃つ
-  await touch('pointerdown', 11, 300, 500);       // 右半分（390の半分は195）
-  await mob.evaluate(() => game.simulate(0.3));
-  // 射撃は連射が上がるまで時間がかかるので、1秒押して確かめる
-  await mob.evaluate(() => game.simulate(0.7));
-  let m = await mob.evaluate(() => ({ move: game.input.move(), fire: game.input.fire(), shots: game.player.gatling.shots, x: game.player.x }));
-  check('右半分に触れても移動はしない', m.move.x === 0 && m.move.y === 0, JSON.stringify(m.move));
-  check('右半分を押している間は撃つ', m.fire === true && m.shots > 0, `shots=${m.shots}`);
-  await touch('pointermove', 11, 350, 500);       // 指を動かしても移動にはならない
-  const moved = await mob.evaluate(() => { game.simulate(0.3); return game.input.move(); });
-  check('右半分で指を動かしても移動しない', moved.x === 0 && moved.y === 0);
+  // 画面の真ん中を触っても、何も起きない（移動も射撃もねらいもしない）
+  await touch('pointerdown', 20, 195, 450);
+  await touch('pointermove', 20, 260, 450);
+  await mob.evaluate(() => game.simulate(0.5));
+  const none = await mob.evaluate(() => ({ move: game.input.move(), fire: game.input.fire(), manual: game.player.gatling.manual, shots: game.player.gatling.shots }));
+  check('スティック以外（画面の真ん中）を触っても何も起きない', none.move.x === 0 && none.move.y === 0 && !none.fire && !none.manual && none.shots === 0, JSON.stringify(none));
+  await touch('pointerup', 20, 260, 450);
 
-  // 手動ねらい（スマホ）: 右半分を押したまま指を動かすと、猫から見た指の方向を狙う
-  const fingerAim = await mob.evaluate(() => {
-    const cam = cameraOrigin(); const p = game.player;
-    const wx = cam.x + 350 / viewScale; const wy = cam.y + 500 / viewScale;
-    return { aim: p.gatling.aim, manual: p.gatling.manual, want: Math.atan2(wy - p.y, wx - p.x) };
-  });
-  check('指を動かすと、猫から指の方向を狙う（手動）', fingerAim.manual && Math.abs(fingerAim.aim - fingerAim.want) < 0.02, `aim=${fingerAim.aim.toFixed(3)} want=${fingerAim.want.toFixed(3)}`);
-  await touch('pointerup', 11, 350, 500);
-  check('右半分から指を離すと撃ち止める', (await mob.evaluate(() => game.input.fire())) === false);
+  // 右スティックの中心を押している間だけ撃つ（動かない・移動しない）
+  await clearEnemies();
+  await mob.evaluate(() => { game.player.gatling.shots = 0; game.player.x = 600; game.player.y = 900; const r = new Rat(600 + 250, 900); r.speed = 0; r.hp = 1e9; game.enemies.list.push(r); });   // 撃つ相手（倒れない敵）
+  await touch('pointerdown', 21, RX, RY);
+  await mob.evaluate(() => game.simulate(1.0));
+  const fireM = await mob.evaluate(() => ({ fire: game.input.fire(), shots: game.player.gatling.shots, move: game.input.move() }));
+  check('右スティックを押している間は撃つ', fireM.fire === true && fireM.shots > 0, `shots=${fireM.shots}`);
+  check('右スティックでは移動しない', fireM.move.x === 0 && fireM.move.y === 0);
+
+  // 右スティックを倒した方向がねらいになる（猫から見て、倒した方向）
+  await clearEnemies();
+  const ang = Math.atan2(-0.6, 0.8);                // 右上へ倒す
+  await touch('pointermove', 21, RX + R * 0.8, RY - R * 0.6);
+  await mob.evaluate(() => game.simulate(0.05));
+  const dirAim = await mob.evaluate(() => ({ aim: game.player.gatling.aim, manual: game.player.gatling.manual }));
+  check('右スティックを倒した方向を狙う（手動ねらい）', dirAim.manual && Math.abs(dirAim.aim - ang) < 0.02, `aim=${dirAim.aim.toFixed(3)} want=${ang.toFixed(3)}`);
+  await mob.waitForTimeout(80);
+  await mob.screenshot({ path: path.join(outDir, 'controls-mobile-both.png') });   // 右で撃ちながら、右上を狙う
+
+  // わずかな傾け（15%以内）は、ねらいに反映しない
+  await touch('pointermove', 21, RX + 5, RY);
+  await mob.evaluate(() => game.simulate(0.05));
+  const dead = await mob.evaluate(() => ({ manual: game.player.gatling.manual, fire: game.input.fire() }));
+  check('右スティックの小さな傾き（15%以内）はねらいにならない', dead.manual === false, `manual=${dead.manual}`);
+  check('わずかな傾けでも、押している間は撃つ', dead.fire === true);
+
+  // 離すと撃ち止める・自動ねらいに戻る
+  await touch('pointerup', 21, RX + 5, RY);
+  check('右スティックを離すと撃ち止める', (await mob.evaluate(() => game.input.fire())) === false);
   const back = await mob.evaluate(() => {
-    game.enemies.list = []; const r = new Rat(game.player.x + 250, game.player.y); r.speed = 0; r.hp = 1e9; game.enemies.list.push(r);  // 前の射撃で敵が倒れているので出し直す
+    game.enemies.list = []; const r = new Rat(game.player.x + 250, game.player.y); r.speed = 0; r.hp = 1e9; game.enemies.list.push(r);
     game.simulate(0.02);
     const p = game.player; const n = game.enemies.nearest(p.x, p.y, CONFIG.gatling.range);
     return { manual: p.gatling.manual, aim: p.gatling.aim, want: n ? Math.atan2(n.y - p.y, n.x - p.x) : null };
   });
-  check('指を離すと自動ねらいに戻る（一番近い敵）', !back.manual && back.want !== null && Math.abs(back.aim - back.want) < 0.02, `manual=${back.manual}`);
+  check('離すと自動ねらいに戻る（一番近い敵）', !back.manual && back.want !== null && Math.abs(back.aim - back.want) < 0.02, `manual=${back.manual}`);
 
-  // 左半分で移動（撃たない）
+  // 左スティックで移動（撃たない）・小さな傾けは無視
   await mob.evaluate(() => { game.player.gatling.spin = 0; game.player.gatling.shots = 0; });
-  await touch('pointerdown', 12, 90, 600);        // 左半分（95未満）
-  await touch('pointermove', 12, 150, 600);       // 右へ
-  const lm = await mob.evaluate(() => { game.simulate(0.3); return { move: game.input.move(), fire: game.input.fire(), shots: game.player.gatling.shots, x0: 0 }; });
-  check('左半分で指を動かすと移動する', lm.move.x > 0.9, JSON.stringify(lm.move));
-  check('左半分では撃たない', lm.fire === false && lm.shots === 0, `shots=${lm.shots}`);
+  await touch('pointerdown', 22, LX, LY);
+  await touch('pointermove', 22, LX + R, LY);      // 右いっぱい
+  const lm = await mob.evaluate(() => { game.simulate(0.3); return { move: game.input.move(), fire: game.input.fire(), shots: game.player.gatling.shots }; });
+  check('左スティックを倒すと移動する', lm.move.x > 0.9, JSON.stringify(lm.move));
+  check('左スティックでは撃たない', lm.fire === false && lm.shots === 0, `shots=${lm.shots}`);
+  await touch('pointermove', 22, LX + 6, LY);      // 15%以内
+  const lsmall = await mob.evaluate(() => game.input.move());
+  check('左スティックの小さな傾き（15%以内）は動かない', lsmall.x === 0 && lsmall.y === 0, JSON.stringify(lsmall));
+  await touch('pointermove', 22, LX + R, LY);
   await mob.waitForTimeout(80);
-  await mob.screenshot({ path: path.join(outDir, 'controls-mobile-stick.png') });
+  await mob.screenshot({ path: path.join(outDir, 'controls-mobile-stick.png') });   // 左で移動中の両スティック
 
   // 左で移動しながら、右で撃つ（同時に）
-  await touch('pointerdown', 13, 340, 600);       // 右半分: 撃つ
-  const both = await mob.evaluate(() => { game.enemies.list = []; const r = new Rat(game.player.x + 250, game.player.y); r.speed = 0; r.hp = 1e9; game.enemies.list.push(r); game.player.x = 600; game.simulate(1.0); return { move: game.input.move(), fire: game.input.fire(), shots: game.player.gatling.shots }; });
+  await clearEnemies();
+  await mob.evaluate(() => { game.player.x = 600; game.player.y = 900; });
+  await touch('pointerdown', 23, RX, RY);
+  const both = await mob.evaluate(() => { const r = new Rat(game.player.x + 250, game.player.y); r.speed = 0; r.hp = 1e9; game.enemies.list.push(r); game.simulate(1.0); return { move: game.input.move(), fire: game.input.fire(), shots: game.player.gatling.shots }; });
   check('左で移動しながら右で撃てる（同時）', both.move.x > 0.9 && both.fire === true && both.shots > 0, `shots=${both.shots}`);
-  await mob.waitForTimeout(80);
-  await mob.screenshot({ path: path.join(outDir, 'controls-mobile-both.png') });
-  await touch('pointerup', 12, 150, 600);
-  await touch('pointerup', 13, 340, 600);
+  await touch('pointerup', 22, LX + R, LY);
+  await touch('pointerup', 23, RX, RY);
+
+  // 土台の外（判定の外）に触れても、どちらのスティックにもならない
+  await touch('pointerdown', 24, 170, 700);
+  const outside = await mob.evaluate(() => ({ l: game.input.stickL, r: game.input.stickR, fire: game.input.fire() }));
+  check('スティックの外に触れても、どちらも動かない', outside.l === null && outside.r === null && outside.fire === false);
+  await touch('pointerup', 24, 170, 700);
 
   // タイトル（スマホの説明文）
-  await mob.evaluate(() => { game.screen = 'title'; game.simulate(0.01); });
+  await mob.evaluate(() => { game.screen = 'title'; game.titleT = titleIntroEnd() + 0.1; game.simulate(0.01); });   // 導入の演出が終わった画面で撮る
   await mob.waitForTimeout(80);
   await mob.screenshot({ path: path.join(outDir, 'controls-title-mobile.png') });
   await ctxM.close();

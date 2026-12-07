@@ -191,6 +191,10 @@ function update(dt) {
 
 // 手動ねらいの角度（猫の位置から、指・マウスの位置へ）。ねらっていなければ null
 function manualAimFrom(p) {
+  // スマホ: 右スティックを倒した向き（猫から見た方向）をそのまま狙う
+  const ang = input.touchAngle();
+  if (ang !== null) return ang;
+  // PC: マウスの位置から、猫から見た方向を求める
   const a = input.aim();
   if (!a) return null;
   // 画面の位置 → 世界の位置（カメラの左上と、画面の倍率から求める）

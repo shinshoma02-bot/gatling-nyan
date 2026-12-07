@@ -1,18 +1,21 @@
-// 入力（キーボード・仮想スティック）、HUD（画面の数字・バー）、画面（タイトル・終わり）、音
-// 入力: 移動と射撃を分ける
-//  - 移動: キー（WASD・矢印）。スマホは「画面の左半分」を仮想スティックにする
-//  - 射撃: 長押しの間だけ撃つ。PCはマウス長押し・スペース長押し、スマホは「画面の右半分」を長押し
-// 右半分に触れても移動はしない。左半分に触れても撃たない。
+// 入力（キーボード・マウス・スマホのスティック）、HUD（画面の数字・バー）、画面（タイトル・終わり）、音
+// 入力: キーボード・マウス（PC）と、スマホのツインスティック
+//  - 移動: キー（WASD・矢印）。スマホは左下の移動スティック
+//  - 射撃: PCはマウス長押し・スペース長押し。スマホは右下のねらいスティックを倒している間だけ撃つ
+//  - ねらい（スマホ）: 右スティックを倒した方向。離すと自動ねらいに戻る
+// スティックの外に触れても何も起きない（誤射を防ぐため、判定はスティックの土台の周りだけ）
 class Input {
   constructor(canvas) {
     this.keys = new Set();          // 移動キー
-    this.stick = null;              // 仮想スティック（左半分で始まった指。浮動式）
     this.fireKey = false;           // スペースキー長押し
     this.fireMouse = false;         // マウス左ボタン長押し
-    this.fireTouchId = null;        // 右半分で触れている指のID（射撃ボタン）
-    this.touchSeen = false;         // タッチ操作の端末か（射撃ボタンの表示に使う）
+    this.stickL = null;             // 左スティック（移動）を押している指 { id, x, y }（画面座標）
+    this.stickR = null;             // 右スティック（射撃・ねらい）を押している指 { id, x, y }
     this.mouseAim = null;           // PC: マウスが画面の中にあるときの位置（画面座標・CSSピクセル）。なければ null
-    this.touchAim = null;           // スマホ: 右半分の指を動かしたときの位置。動かすまでは null（自動ねらい）
+    // スマホの操作だと分かったら、スティックを出す（PCでは出さない）
+    this.touchDevice = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
+    // 指で操作する端末（スマホ）では、ブラウザが出す「マウス」の偽の位置を使わない（マウスねらい・マウス射撃は PC だけ）
+    this.coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     this.keyMap = {
       KeyW: 'up', ArrowUp: 'up',
       KeyS: 'down', ArrowDown: 'down',
@@ -41,34 +44,33 @@ class Input {
       this.keys.clear();
       this.fireKey = false;
       this.fireMouse = false;
-      this.fireTouchId = null;
-      this.touchAim = null;
-      this.stick = null;
+      this.stickL = null;
+      this.stickR = null;
+      this.mouseAim = null;
     });
 
     canvas.addEventListener('pointerdown', (e) => {
-      const rightHalf = e.clientX >= window.innerWidth / 2;
       if (e.pointerType === 'touch') {
-        this.touchSeen = true;
-        if (rightHalf) {
-          this.fireTouchId = e.pointerId;     // 右半分: 射撃（移動はしない）
-        } else {
-          this.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY };
+        this.touchDevice = true;
+        const pos = this.layout();
+        const pt = { x: e.clientX, y: e.clientY };
+        // 判定は、スティックの土台の少し外まで。それ以外に触れても何もしない
+        if (Math.hypot(pt.x - pos.left.x, pt.y - pos.left.y) <= pos.hitR) {
+          this.stickL = { id: e.pointerId, x: pt.x, y: pt.y };
+        } else if (Math.hypot(pt.x - pos.right.x, pt.y - pos.right.y) <= pos.hitR) {
+          this.stickR = { id: e.pointerId, x: pt.x, y: pt.y };
         }
-      } else if (e.pointerType === 'mouse' && e.button === 0) {
-        this.fireMouse = true;                // マウス長押しで射撃
+      } else if (e.pointerType === 'mouse' && e.button === 0 && !this.coarse) {
+        this.fireMouse = true;                // マウス長押しで射撃（PCのみ）
       }
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (this.stick && e.pointerId === this.stick.id) {
-        this.stick.x = e.clientX;
-        this.stick.y = e.clientY;
-      }
-      // 手動ねらい: PCはマウスの位置、スマホは右半分の指を動かした位置
-      if (e.pointerType === 'mouse') {
+      if (e.pointerType === 'touch') {
+        if (this.stickL && e.pointerId === this.stickL.id) { this.stickL.x = e.clientX; this.stickL.y = e.clientY; }
+        if (this.stickR && e.pointerId === this.stickR.id) { this.stickR.x = e.clientX; this.stickR.y = e.clientY; }
+      } else if (e.pointerType === 'mouse' && !this.coarse) {
+        // 手動ねらい（PC）: マウスの位置
         this.mouseAim = { x: e.clientX, y: e.clientY };
-      } else if (e.pointerType === 'touch' && e.pointerId === this.fireTouchId) {
-        this.touchAim = { x: e.clientX, y: e.clientY };
       }
     });
     // マウスが画面の外へ出たら、手動ねらいをやめて自動ねらいに戻す
@@ -77,29 +79,48 @@ class Input {
     });
     // 指を離す・マウスを離す（キャンバスの外で離しても止まるように window で受ける）
     const release = (e) => {
-      if (this.stick && e.pointerId === this.stick.id) this.stick = null;
-      if (e.pointerId === this.fireTouchId) {
-        this.fireTouchId = null;
-        this.touchAim = null;
-      }
+      if (this.stickL && e.pointerId === this.stickL.id) this.stickL = null;
+      if (this.stickR && e.pointerId === this.stickR.id) this.stickR = null;   // 離すと射撃も止まる
       if (e.pointerType === 'mouse') this.fireMouse = false;
     };
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', release);
   }
 
-  // 射撃の長押しが続いているか
+  // スティックの位置（画面の左下・右下に固定）。土台の半径 R、判定の半径 hitR（CSSピクセル）
+  layout(w = window.innerWidth, h = window.innerHeight) {
+    const R = Input.STICK_RADIUS;
+    const m = Input.STICK_MARGIN;
+    return {
+      R,
+      hitR: R * 1.4,
+      left: { x: m + R, y: h - m - R },
+      right: { x: w - m - R, y: h - m - R },
+    };
+  }
+
+  // 射撃の長押しが続いているか（右スティックを倒している間も含む）
   fire() {
-    return this.fireKey || this.fireMouse || this.fireTouchId !== null;
+    return this.fireKey || this.fireMouse || this.stickR !== null;
   }
 
-  // 手動ねらいの位置（画面座標）。ねらっていなければ null（自動ねらい）
-  // スマホで指を動かしていれば指の位置、PCならマウスの位置
+  // スマホ: 右スティックの向き（ラジアン）。倒していない・15%以内なら null（自動ねらい）
+  touchAngle() {
+    if (!this.stickR) return null;
+    const R = Input.STICK_RADIUS;
+    const base = this.layout().right;
+    const dx = (this.stickR.x - base.x) / R;
+    const dy = (this.stickR.y - base.y) / R;
+    if (Math.hypot(dx, dy) <= Input.STICK_DEAD) return null;
+    return Math.atan2(dy, dx);
+  }
+
+  // PC: マウスの位置（画面座標）。なければ null（自動ねらい）
   aim() {
-    return this.touchAim || this.mouseAim;
+    return this.mouseAim;
   }
 
-  // 移動方向を返す。x,y は -1〜1、斜めでも長さは1以下
+  // 移動方向を返す。x,y は -1〜1、斜めでも長さは1以下。スティックは中心から15%以内では動かない
   move() {
     let x = 0;
     let y = 0;
@@ -109,15 +130,17 @@ class Input {
     if (k.has('up')) y -= 1;
     if (k.has('down')) y += 1;
 
-    if (this.stick) {
+    if (this.stickL) {
       const R = Input.STICK_RADIUS;
-      const dx = (this.stick.x - this.stick.ox) / R;
-      const dy = (this.stick.y - this.stick.oy) / R;
+      const base = this.layout().left;
+      const dx = (this.stickL.x - base.x) / R;
+      const dy = (this.stickL.y - base.y) / R;
       const d = Math.hypot(dx, dy);
       if (d > Input.STICK_DEAD) {
-        const m = Math.min(1, d);
-        x = dx / d * m;
-        y = dy / d * m;
+        // デッドゾーンの外を 0〜1 に割り直す（境目で急に動かないように）
+        const m = Math.min(1, (d - Input.STICK_DEAD) / (1 - Input.STICK_DEAD));
+        x += dx / d * m;
+        y += dy / d * m;
       }
     }
 
@@ -129,54 +152,55 @@ class Input {
     return { x, y };
   }
 
-  // 仮想スティックと射撃ボタンの描画（画面座標・CSSピクセル）
+  // スティックの描画（スマホのみ）。土台は常に半透明、つまみは指の方向へ動く。射撃の間は右の土台が光る
   drawControls(ctx, w, h) {
+    if (!this.touchDevice) return;
+    const pos = this.layout(w, h);
     ctx.save();
-    if (this.touchSeen) {
-      // 射撃ボタン（右下）。押している間は明るくなる
-      const R = Input.FIRE_RADIUS;
-      const cx = w - R - 24;
-      const cy = h - R - 24;
-      ctx.globalAlpha = this.fire() ? 0.6 : 0.22;
-      ctx.fillStyle = this.fire() ? '#ff8a3c' : '#ffffff';
-      ctx.beginPath();
-      ctx.arc(cx, cy, R, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 0.9;
-      ctx.fillStyle = '#1b1020';
-      ctx.font = `${FONT_BODY} 18px ${FONT_STACK}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('撃つ', cx, cy);
-    }
-
-    if (this.stick) {
-      // 仮想スティック（左半分の浮動式）
-      const R = Input.STICK_RADIUS;
-      const s = this.stick;
-      ctx.globalAlpha = 0.35;
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(s.ox, s.oy, R, 0, Math.PI * 2);
-      ctx.fill();
-      let dx = s.x - s.ox;
-      let dy = s.y - s.oy;
-      const d = Math.hypot(dx, dy);
-      if (d > R) {
-        dx = dx / d * R;
-        dy = dy / d * R;
-      }
-      ctx.globalAlpha = 0.6;
-      ctx.beginPath();
-      ctx.arc(s.ox + dx, s.oy + dy, R * 0.42, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    this.drawStick(ctx, pos.left, pos.R, this.stickL, '移動', false);
+    this.drawStick(ctx, pos.right, pos.R, this.stickR, '撃つ・ねらう', this.stickR !== null);
     ctx.restore();
   }
+
+  drawStick(ctx, base, R, stick, label, active) {
+    // 土台
+    ctx.globalAlpha = active ? 0.4 : 0.22;
+    ctx.fillStyle = active ? '#ff8a3c' : '#ffffff';
+    ctx.beginPath();
+    ctx.arc(base.x, base.y, R, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // つまみ（指がある時は、指の方向へ R の中で動く）
+    let kx = base.x;
+    let ky = base.y;
+    if (stick) {
+      let dx = stick.x - base.x;
+      let dy = stick.y - base.y;
+      const d = Math.hypot(dx, dy);
+      if (d > R) { dx = dx / d * R; dy = dy / d * R; }
+      kx += dx;
+      ky += dy;
+    }
+    ctx.globalAlpha = stick ? 0.85 : 0.4;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(kx, ky, R * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+    // 名前（土台の上）
+    ctx.globalAlpha = 0.8;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `${FONT_BODY} 13px ${FONT_STACK}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(label, base.x, base.y - R - 6);
+  }
 }
-Input.STICK_RADIUS = 60; // 仮想スティックの半径（CSSピクセル）
-Input.STICK_DEAD = 0.12; // 中心付近の遊び（半径に対する割合）
-Input.FIRE_RADIUS = 48;  // 射撃ボタンの半径（CSSピクセル）
+Input.STICK_RADIUS = 60;   // スティックの土台の半径（CSSピクセル）
+Input.STICK_MARGIN = 24;   // 画面の端からの余白（CSSピクセル）
+Input.STICK_DEAD = 0.15;   // 中心付近の遊び（半径に対する割合）。これより小さい傾きは無視する
 
 // 文字の描画（影つき）
 function text(ctx, s, x, y, font, color = '#fff', align = 'left') {
@@ -749,9 +773,10 @@ function drawTitle(ctx, game, w, h) {
     '射撃: マウス長押し・スペース長押し',
     '手動ねらい: マウスを動かすと、その方向を狙う',
     '（マウスを画面の外へ出すと自動ねらいに戻る）',
-    '【スマホ】左半分で移動、右半分の長押しで射撃',
-    '手動ねらい: 右半分で指を動かした方向を狙う',
-    '（指を離すと自動ねらいに戻る）',
+    '【スマホ】左下のスティックで移動',
+    '右下のスティックを倒している間だけ撃つ',
+    '倒した方向を狙う（離すと自動ねらいに戻る）',
+    'スティック以外を触っても何も起きません',
   ];
   help.forEach((line, i) => {
     text(ctx, line, w / 2, h - 140 + i * 16, `${FONT_BODY} 13px ${FONT_STACK}`, '#ccc', 'center');
