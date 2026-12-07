@@ -13,6 +13,12 @@ const ART = {
     big: artImage('assets/mouse-big.png'),
     captain: artImage('assets/mouse-captain.png'),
   },
+  // ネズミの歩行コマ（480×480・左向き・接地点は静止画と同じ）。隊長は歩行コマなし＝静止画のまま
+  mouseWalk: {
+    normal: [1, 2, 3, 4].map((i) => artImage(`assets/mouse-normal-walk-${i}.png`)),
+    fast: [1, 2, 3, 4].map((i) => artImage(`assets/mouse-fast-walk-${i}.png`)),
+    big: [1, 2, 3, 4].map((i) => artImage(`assets/mouse-big-walk-${i}.png`)),
+  },
   boss: artImage('assets/boss-vacuum.png'),         // 640×640・真上から見た円盤
   snack: artImage('assets/item-snack.png'),         // 480×480・光る小魚
   stage: artImage('assets/stage-living-night.png'), // 1920×1080・真上から見た部屋

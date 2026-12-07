@@ -13,6 +13,7 @@ class Rat {
     this.contactCd = 0;
     this.flash = 0;          // 被弾時に白く光る残り秒数
     this.phase = Math.random() * 10;
+    this.walkT = Math.random(); // 歩行コマ送りの時間（秒）。動いている間だけ進む（止まれば同じコマのまま）
     this.featherCd = 0;      // 猫じゃらしに触れた後の待ち時間
     this.dead = false;
   }
@@ -30,10 +31,14 @@ class Rat {
     const dx = goal.x - this.x;
     const dy = goal.y - this.y;
     const d = Math.hypot(dx, dy) || 1;
+    const x0 = this.x;
+    const y0 = this.y;
     this.x += dx / d * this.speed * dt;
     this.y += dy / d * this.speed * dt;
     stage.pushOutOfObstacles(this);
     stage.clampToPlayable(this);
+    // 実際に動いた時だけコマを進める（壁などで止まっている間は絵がパタパタしない）
+    if (Math.hypot(this.x - x0, this.y - y0) > 0.01) this.walkT += dt;
     this.contactCd = Math.max(0, this.contactCd - dt);
     this.flash = Math.max(0, this.flash - dt);
     this.featherCd = Math.max(0, this.featherCd - dt);
@@ -54,7 +59,11 @@ class Rat {
     const key = { rat: 'normal', fast: 'fast', large: 'big', captain: 'captain' }[this.kind] || 'normal';
     const flip = player.x > this.x;
     const filter = this.flash > 0 ? ART_FLASH : null;
-    if (!drawArt(ctx, ART.mouse[key], this.x, this.y, this.radius * 3.2, ART_ANCHORS.mouse[key], { flip, filter })) {
+    // 歩行コマ（4コマ）があればそれを使う。まだ読めていない時は静止画で代える
+    const frames = ART.mouseWalk[key];
+    const walkImg = frames ? frames[Math.floor(this.walkT * CONFIG.enemies[this.kind].walkFps) % frames.length] : null;
+    const img = walkImg && walkImg.complete && walkImg.naturalWidth ? walkImg : ART.mouse[key];
+    if (!drawArt(ctx, img, this.x, this.y, this.radius * 3.2, ART_ANCHORS.mouse[key], { flip, filter })) {
       // 絵が読めない時は、丸で代わりに描く
       ctx.fillStyle = '#9a8f9e';
       ctx.beginPath();

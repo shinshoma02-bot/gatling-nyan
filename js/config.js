@@ -103,16 +103,19 @@ const CONFIG = {
   enemies: {
     rat: {
       name: 'ネズミ', hp: 20, speed: 90, radius: 14,
+      walkFps: 8,                  // 歩行コマ送り（毎秒）。見た目だけの設定
       contactDamage: 8, contactCooldown: 0.5,
       xp: 1,                       // 倒したときのおやつ（経験値）
     },
     fast: {
       name: '早ネズミ', hp: 10, speed: 90 * 1.5, radius: 12,   // 速さ: ネズミの1.5倍
+      walkFps: 13,                 // 走りのコマ送り（速いほど速く回す）。見た目だけの設定
       contactDamage: 6, contactCooldown: 0.5,
       xp: 1,
     },
     large: {
       name: '大ネズミ', hp: 100, speed: 90 * 0.6, radius: 24,  // 速さ: ネズミの0.6倍
+      walkFps: 5,                  // 歩行コマ送り（大きくて重いのでゆっくり）。見た目だけの設定
       contactDamage: 14, contactCooldown: 0.6,
       xp: 3,
     },
