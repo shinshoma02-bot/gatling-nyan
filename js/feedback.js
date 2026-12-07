@@ -35,10 +35,15 @@ const Feedback = {
 
   // レベルアップ: 猫の周りにキラキラ、画面が一瞬明るくなる
   levelUp(x, y) {
+    this.flashT = CONFIG.feedback.flashSec;
+    this.burst(x, y, CONFIG.feedback.sparkCount);
+  },
+
+  // キラキラを出す（x, y は描く座標と同じ。ワールドでも画面でも使える）
+  burst(x, y, count) {
     const F = CONFIG.feedback;
-    this.flashT = F.flashSec;
     const colors = ['#ffe27a', '#ffb3d1', '#fff1d6', '#9fe3ff'];
-    for (let i = 0; i < F.sparkCount; i++) {
+    for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 40 + Math.random() * 50;
       this.sparks.push({
@@ -84,6 +89,11 @@ const Feedback = {
 
   // ワールド座標の演出（数字・キラキラ）
   drawWorld(ctx) {
+    this.drawPopups(ctx);
+    this.drawSparks(ctx);
+  },
+
+  drawPopups(ctx) {
     const F = CONFIG.feedback;
     ctx.save();
     ctx.font = `bold ${F.popupSize}px sans-serif`;
@@ -106,6 +116,12 @@ const Feedback = {
       ctx.fillText(String(p.v), 0, 0);
       ctx.restore();
     }
+    ctx.restore();
+  },
+
+  drawSparks(ctx) {
+    const F = CONFIG.feedback;
+    ctx.save();
     for (const s of this.sparks) {
       const k = s.t / F.sparkLifeSec;
       ctx.globalAlpha = 1 - k;

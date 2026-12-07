@@ -189,7 +189,10 @@ function manualAimFrom(p) {
 function endRun(kind) {
   game.screen = kind;
   game.buttons = [];
-  if (game.score() > game.hiscore) {
+  // 新記録かどうかは、保存する前の記録と比べて決める
+  game.newRecord = game.score() > game.hiscore;
+  game.endFxSpawned = false;
+  if (game.newRecord) {
     game.hiscore = game.score();
     saveHiscore(game.hiscore);
   }
@@ -256,8 +259,11 @@ function render() {
   for (const s of game.snacks) s.draw(ctx);
   for (const b of game.bullets) b.draw(ctx);
   game.subs.draw(ctx, game.player);
-  game.player.draw(ctx);
-  game.player.fx.draw(ctx, game.player);
+  // 終わりの画面では猫の絵を描かない（結果の文字の後ろに透けないように）
+  if (game.screen === 'play') {
+    game.player.draw(ctx);
+    game.player.fx.draw(ctx, game.player);
+  }
   Feedback.drawWorld(ctx);
 
   // 画面座標の物（HUD・仮想スティック・3択・終わりの画面）

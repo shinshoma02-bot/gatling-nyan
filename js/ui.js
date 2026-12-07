@@ -733,22 +733,74 @@ function drawTitle(ctx, game, w, h) {
 }
 
 // 終わりの画面（ゲームオーバー・クリア）
+// 終わりの画面（クリア／ゲームオーバー）。猫の絵は既存の絵を使う
 function drawEnd(ctx, game, w, h) {
   ctx.save();
-  ctx.fillStyle = 'rgba(5,4,14,0.75)';
-  ctx.fillRect(0, 0, w, h);
   const cleared = game.screen === 'clear';
-  text(ctx, cleared ? 'クリア！' : 'やられた…', w / 2, h * 0.3, 'bold 38px sans-serif', cleared ? '#ffd34e' : '#ff8080', 'center');
-  text(ctx, `スコア ${game.score()}`, w / 2, h * 0.3 + 56, 'bold 22px sans-serif', '#fff', 'center');
-  const newBest = game.score() > 0 && game.score() >= game.hiscore;
-  text(ctx, newBest ? '★ ハイスコア更新！' : `ハイスコア ${game.hiscore}`, w / 2, h * 0.3 + 90, '16px sans-serif', newBest ? '#ffd34e' : '#ddd', 'center');
-  text(ctx, `撃破 ${game.enemies.kills}　経過 ${Math.floor(game.time)} 秒`, w / 2, h * 0.3 + 116, '14px sans-serif', '#ccc', 'center');
+  const sec = Math.floor(game.time);
+  const mmss = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 
+  // 背景: クリアは紺に黄色い光、ゲームオーバーは落ち着いた暗い灰紺
+  ctx.fillStyle = cleared ? 'rgba(14,16,46,0.9)' : 'rgba(8,8,18,0.92)';
+  ctx.fillRect(0, 0, w, h);
+
+  // 猫の絵（クリアは通常の姿、ゲームオーバーは傾けて暗くして「やられた」感じ）
+  const s = Math.min(180, h * 0.22);
+  const top = h * 0.07;
+  const catCx = w / 2;
+  const catCy = top + s / 2;
+  if (cleared) {
+    const g = ctx.createRadialGradient(catCx, catCy, 10, catCx, catCy, s * 1.6);
+    g.addColorStop(0, 'rgba(255,211,78,0.28)');
+    g.addColorStop(1, 'rgba(255,211,78,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    drawCentered(ctx, PLAYER_IMAGES.base, catCx, catCy, s, s, 1, 0);
+  } else {
+    drawCentered(ctx, PLAYER_IMAGES.base, catCx, catCy, s, s, 0.8, -0.45);
+  }
+
+  // 見出し・ひとこと
+  const headY = top + s + 6;
+  outlinedText(ctx, cleared ? 'クリア！' : 'やられた…', w / 2, headY,
+    `bold ${cleared ? 40 : 36}px sans-serif`, cleared ? '#ffd34e' : '#9fb0d0', 'center');
+  const line = cleared ? (game.bossDown ? 'ボスを倒した！' : '10分、生き残った！') : 'もう一度、がんばろう';
+  outlinedText(ctx, line, w / 2, headY + 46, 'bold 16px sans-serif', '#eef0fb', 'center');
+
+  // 結果の数字（大きく・縁取り）
+  const scoreY = headY + 76;
+  outlinedText(ctx, 'スコア', w / 2, scoreY, 'bold 15px sans-serif', '#ccd3ee', 'center');
+  outlinedText(ctx, String(game.score()), w / 2, scoreY + 20, 'bold 52px sans-serif', '#ffffff', 'center');
+
+  // 撃破数・生きた時間（左右に並べる）
+  const statY = scoreY + 92;
+  for (const [cx, label, value] of [
+    [w / 2 - 110, '撃破', String(game.enemies.kills)],
+    [w / 2 + 110, '生きた時間', mmss],
+  ]) {
+    outlinedText(ctx, label, cx, statY, 'bold 14px sans-serif', '#ccd3ee', 'center');
+    outlinedText(ctx, value, cx, statY + 18, 'bold 30px sans-serif', '#ffffff', 'center');
+  }
+
+  // 新記録（キラキラ付き）か、ハイスコア
+  const recY = statY + 66;
+  if (game.newRecord) {
+    outlinedText(ctx, '★ 新記録！', w / 2, recY, 'bold 24px sans-serif', '#ffd34e', 'center');
+    if (!game.endFxSpawned) {
+      Feedback.burst(w / 2, recY + 12, 18);
+      game.endFxSpawned = true;
+    }
+  } else {
+    outlinedText(ctx, `ハイスコア ${game.hiscore}`, w / 2, recY, 'bold 16px sans-serif', '#dde2f4', 'center');
+  }
+  Feedback.drawSparks(ctx);
+
+  // ボタン: もう1回が主（黄色）、タイトルへ戻るは副。押し感は今のまま
   game.buttons = buttonLayout(w, h, [
-    { label: 'もう一度', action: 'start', primary: true },
+    { label: 'もう1回', action: 'start', primary: true },
     { label: 'LINEスタンプ作者ページ（仮）', action: 'line' },
-    { label: 'タイトルへ', action: 'title' },
-  ], h * 0.3 + 150);
+    { label: 'タイトルへ戻る', action: 'title' },
+  ], recY + 44);
   for (const b of game.buttons) drawButton(ctx, b);
   ctx.restore();
 }
