@@ -4,6 +4,30 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>ガトリングにゃん</title>
+  <meta name="description" content="ガトリングを担いだマンチカンが、毛玉を連射して次々に迫るネズミを撃退する2Dサバイバルゲーム。おやつを集めて強くなり、大ネズミ隊長やボスが出る10分間を生き延びよう。PC・スマホのブラウザで、インストール不要・無料で今すぐ遊べます。">
+  <link rel="canonical" href="https://shinshoma02-bot.github.io/gatling-nyan/">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "ガトリングにゃん",
+    "description": "ガトリングを担いだマンチカンが、毛玉を連射して次々に迫るネズミを撃退する2Dサバイバルゲーム。おやつを集めて強くなり、大ネズミ隊長やボスが出る10分間を生き延びよう。",
+    "url": "https://shinshoma02-bot.github.io/gatling-nyan/",
+    "applicationCategory": "GameApplication",
+    "operatingSystem": "Web browser",
+    "inLanguage": "ja",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "JPY"
+    },
+    "author": {
+      "@type": "Person",
+      "name": "shinshoma02-bot",
+      "url": "https://github.com/shinshoma02-bot"
+    }
+  }
+  </script>
   <!-- 丸い太字のフォント（同梱。ネット不要。読めなくても代替フォントで動く） -->
   <link rel="stylesheet" href="assets/fonts/mplus-rounded-1c.css">
   <style>
@@ -23,10 +47,34 @@
       width: 100vw;
       height: 100vh;
     }
+    /* 検索エンジン・読み上げ用の説明文。画面には出さない（canvas が全画面のため、見た目・レイアウトに影響しない） */
+    .seo-text {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
   </style>
 </head>
 <body>
-  <canvas id="game"></canvas>
+  <canvas id="game" role="img" aria-label="ガトリングにゃんのゲーム画面"></canvas>
+  <main class="seo-text">
+    <h1>ガトリングにゃん</h1>
+    <p>ガトリングを担いだマンチカンが、毛玉を連射して次々に迫るネズミを撃退する2Dサバイバルゲームです。ブラウザで動き、インストールは不要で、無料で遊べます。</p>
+    <h2>遊び方</h2>
+    <ul>
+      <li>PC: WASDまたは矢印キーで移動。マウスの長押しかスペースキーの長押しで射撃。マウスを動かすと、その方向を狙います。</li>
+      <li>スマホ: 左下のスティックで移動。右下のスティックを倒している間だけ射撃し、倒した方向を狙います。</li>
+      <li>おやつを集めてレベルアップし、武器を強化します。大ネズミ隊長やボスが出てきます。</li>
+      <li>10分間生き延びるとクリアです。ボスを倒してもクリアになります。</li>
+    </ul>
+  </main>
   <script src="js/config.js"></script>
   <script src="js/art.js"></script>
   <script src="js/stage.js"></script>
