@@ -596,6 +596,62 @@ function telopPose(lt, L, muzzle) {
   };
 }
 
+// 背景: ステージの夜のリビングの絵を、画面いっぱいに（中央で切る）。暗い布を重ねて、文字と猫を読みやすく
+function drawTitleBackground(ctx, w, h) {
+  const img = ART.stage;
+  ctx.fillStyle = '#07060d';
+  ctx.fillRect(0, 0, w, h);
+  if (img && img.complete && img.naturalWidth) {
+    const sc = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+    const dw = img.naturalWidth * sc;
+    const dh = img.naturalHeight * sc;
+    ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  }
+  ctx.fillStyle = `rgba(7,6,13,${CONFIG.title.bgDim})`;
+  ctx.fillRect(0, 0, w, h);
+}
+
+// 猫の周りに漂う薬莢・毛玉（ゆっくり回る。数は少なく、後ろに描く）
+function drawTitleDrift(ctx, L, t, land) {
+  const T = CONFIG.title;
+  const fade = Math.min(1, Math.max(0, (t - land - 0.2) / 0.8));
+  if (fade <= 0) return;
+  const K = L.kv.size;
+  const cx = L.kv.x + K / 2;
+  const cy = L.kv.y + K / 2;
+  for (let i = 0; i < T.driftCount; i++) {
+    const dir = i % 2 ? 1 : -1;
+    const ang = i * 2.399 + t * (0.07 + 0.02 * (i % 3)) * dir;   // ゆっくり回る
+    const rx = K * (0.42 + 0.08 * ((i * 0.37) % 1));
+    const ry = K * (0.30 + 0.06 * ((i * 0.61) % 1));
+    const x = cx + Math.cos(ang) * rx;
+    const y = cy + Math.sin(ang) * ry + Math.sin(t * 0.9 + i) * K * 0.02;
+    const a = 0.55 * fade;
+    if (i % 2 === 0) {
+      drawCentered(ctx, TITLE_IMAGES.shell, x, y, K * 0.07, K * 0.07, a, t * 0.6 + i);
+    } else {
+      // 毛玉（銃の毛玉と同じ見た目を、図形で小さく）
+      const r = K * 0.035;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.translate(x, y);
+      ctx.rotate(t * 0.8 + i);
+      ctx.fillStyle = '#d98a3d';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(90,40,10,0.7)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.6, 0.3, 4.2);
+      ctx.moveTo(-r * 0.8, 0);
+      ctx.lineTo(r * 0.8, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
 // 背景の明かり: 猫の後ろの暖かい光。複数の周期を足して、ゆらぎを不規則に見せる（見た目だけ）
 function drawTitleGlow(ctx, L, t, w, h) {
   const G = CONFIG.title.glow;
@@ -632,8 +688,7 @@ function drawTitle(ctx, game, w, h) {
   const lt = t - launch;
 
   ctx.save();
-  ctx.fillStyle = '#07060d';
-  ctx.fillRect(0, 0, w, h);
+  drawTitleBackground(ctx, w, h);
   drawTitleGlow(ctx, L, t, w, h);   // 背景の明かり（猫の後ろ。弱くゆらぐ）
 
   // 揺れ（着地のとき）は絵とテロップだけに効かせる（ボタンは動かさない）
@@ -677,6 +732,9 @@ function drawTitle(ctx, game, w, h) {
       ctx.stroke();
     }
   }
+
+  // 漂う薬莢・毛玉（猫の後ろ）
+  drawTitleDrift(ctx, L, t, land);
 
   // 猫: 打ち出しの前は、右奥から走って来て止まる。打ち出し後は、発射アニメのコマ
   const run = t < launch ? runPose(t, L) : null;
@@ -752,7 +810,36 @@ function drawTitle(ctx, game, w, h) {
         scale = 1 + T.bounceScale * b;
         by = -T.bounceH * L.telop.h * b;
       }
-      drawCentered(ctx, TITLE_IMAGES.telop, tp.x, tp.y + by, L.telop.w * scale, L.telop.h * scale, 1);
+      // 収まった後は、小さく浮いたり沈んだりする（弾みが終わってから、ゆっくり入る）
+      if (ls >= T.bounceSec) {
+        const wIn = Math.min(1, (ls - T.bounceSec) / 0.3);
+        by += wIn * T.floatH * L.telop.h * Math.sin((2 * Math.PI * ls) / T.floatSec);
+      }
+      const tw = L.telop.w * scale;
+      const th = L.telop.h * scale;
+      drawCentered(ctx, TITLE_IMAGES.telop, tp.x, tp.y + by, tw, th, 1);
+      // たまに、光がスッと左から右へ流れる（テロップの中だけ）
+      if (ls >= T.bounceSec) {
+        const cyc = (ls - T.bounceSec) % T.sweepEverySec;
+        if (cyc < T.sweepSec) {
+          const p = cyc / T.sweepSec;
+          const x0 = tp.x - tw / 2;
+          const y0 = tp.y + by - th / 2;
+          const bw = tw * 0.12;
+          const xc = x0 - tw * 0.2 + p * tw * 1.4;
+          const g = ctx.createLinearGradient(xc - bw, 0, xc + bw, 0);
+          g.addColorStop(0, 'rgba(255,255,255,0)');
+          g.addColorStop(0.5, `rgba(255,255,255,${T.sweepAlpha})`);
+          g.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(x0, y0, tw, th);
+          ctx.clip();
+          ctx.fillStyle = g;
+          ctx.fillRect(xc - bw, y0, bw * 2, th);
+          ctx.restore();
+        }
+      }
     } else {
       drawCentered(ctx, TITLE_IMAGES.fly[{ 'fly-3': 0, 'fly-2': 1, 'fly-1': 2 }[tp.which]], tp.x, tp.y, L.telop.w * tp.scale, L.telop.h * tp.scale, Math.min(1, tp.p * 6));
     }
@@ -803,7 +890,22 @@ function drawTitle(ctx, game, w, h) {
     { label: 'LINEスタンプ作者ページ（仮）', action: 'line' },
     { label: `音: ${Sound.enabled ? 'ON' : 'OFF'}`, action: 'sound' },
   ], L.buttonsY) : [];
-  for (const b of game.buttons) drawButton(ctx, b);
+  for (const b of game.buttons) {
+    // 「はじめる」だけ、押していない間にごく小さく脈打つ（押した時の沈みは drawButton のまま）
+    if (b.action === 'start' && pressAmount(b.pressedAt) === 0) {
+      const k = 1 + T.startPulseAmp * (0.5 + 0.5 * Math.sin((2 * Math.PI * t) / T.startPulseSec));
+      const cx = b.x + b.w / 2;
+      const cy = b.y + b.h / 2;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(k, k);
+      ctx.translate(-cx, -cy);
+      drawButton(ctx, b);
+      ctx.restore();
+    } else {
+      drawButton(ctx, b);
+    }
+  }
   ctx.globalAlpha = 1;
 
   // 操作の説明（スマホの幅でも収まるように短く分けて書く）
