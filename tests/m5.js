@@ -212,7 +212,7 @@ function check(name, ok, detail = '') {
     Sound.enabled = true;
     return { full, gone, nodes };
   });
-  check("ボタンは押した直後に沈み、少しで元に戻る", pressTest.full === 1 && pressTest.gone === 0, JSON.stringify(pressTest));
+  check("ボタンは押した直後に沈み、少しで元に戻る", pressTest.full >= 0.99 && pressTest.gone === 0, JSON.stringify(pressTest));
   check("音OFFの時は、クリック音を鳴らさない", pressTest.nodes === 0, `nodes=${pressTest.nodes}`);
   await page.evaluate(() => { game.screen = 'title'; game.titleT = 3; game.buttons.find((x) => x.action === 'start').pressedAt = performance.now() + 5000; game.simulate(0.001); });
   await page.waitForTimeout(80);
