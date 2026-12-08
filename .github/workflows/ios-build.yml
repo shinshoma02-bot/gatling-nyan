@@ -65,6 +65,9 @@ jobs:
         working-directory: app
         run: |
           npm ci
+          # Capacitor の CLI は、CapApp-SPM フォルダがあると SPM 方式、無いと CocoaPods 方式にする。
+          # このフォルダは git に入れていない（作り直し用）ので、先に作って SPM 方式にする
+          mkdir -p ios/App/CapApp-SPM
           npm run sync
 
       - name: スキームの確認（何があるか表示する）
@@ -133,6 +136,9 @@ jobs:
         working-directory: app
         run: |
           npm ci
+          # Capacitor の CLI は、CapApp-SPM フォルダがあると SPM 方式、無いと CocoaPods 方式にする。
+          # このフォルダは git に入れていない（作り直し用）ので、先に作って SPM 方式にする
+          mkdir -p ios/App/CapApp-SPM
           npm run sync
 
       - name: App Store Connect の API キーを置く（終わったら消す）
