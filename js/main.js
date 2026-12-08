@@ -219,6 +219,7 @@ function newRun() {
 }
 newRun();
 game.screen = 'title';
+Bgm.setMode('title');   // 最初はタイトル曲（ブラウザは最初のタップまで音を出せないので、タップしてから鳴る）
 
 function randBetween(a, b) {
   return a + Math.random() * (b - a);
@@ -388,7 +389,7 @@ function endRun(kind) {
   game.newRecord = game.score() > game.hiscore;
   game.endFxSpawned = false;
   game.endAt = performance.now();
-  Bgm.setMode(null);
+  Bgm.setMode('result');   // リザルト曲（クリア・ゲームオーバーの両方）
   if (game.newRecord) {
     game.hiscore = game.score();
     game.save.hi[game.stageId] = game.hiscore;
@@ -532,11 +533,11 @@ function doAction(action) {
   // 押した反応（ボタンが沈む）。音は、動作のあと（音をOFFにしたときは鳴らない）
   if (b) b.pressedAt = performance.now();
   if (action === 'start') { game.start(); Bgm.setMode('main'); }
-  else if (action === 'title') { game.screen = 'title'; game.titleT = 0; }
+  else if (action === 'title') { game.screen = 'title'; game.titleT = 0; Bgm.setMode('title'); }
   else if (action === 'line') openExternal(CONFIG.line.url);
   else if (action === 'sound') Sound.enabled = !Sound.enabled;
   else if (action === 'shop') game.screen = 'shop';
-  else if (action === 'shopBack') { game.screen = 'title'; game.titleT = titleIntroEnd(); }
+  else if (action === 'shopBack') { game.screen = 'title'; game.titleT = titleIntroEnd(); Bgm.setMode('title'); }
   else if (action === 'endless') startEndless();
   else if (action.startsWith('buy:')) buyPerm(action.slice(4));
   else if (action === 'stage') {

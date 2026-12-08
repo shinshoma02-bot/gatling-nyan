@@ -1,4 +1,4 @@
-// BGM（ループ再生・ボス曲への切り替え）
+// BGM（ループ再生・画面ごとの曲の切り替え: タイトル・通常戦闘・ボス戦・リザルト）
 // 曲のファイルと設定は CONFIG.bgm に分けてある（曲を替えるときは url と name を書き換えるだけ）
 // 音の仕組みは効果音（Sound）と同じ Web Audio。OGG の中の「ループ位置」（LOOPSTART・LOOPLENGTH）を読んで、
 // イントロのあと曲の途中へ戻して、切れ目なく繰り返す。ファイルが読めない時は無音のまま（ゲームは止めない）
@@ -7,7 +7,7 @@ const Bgm = {
   cache: {},            // 名前 → 読み込んだ曲（{ buffer, loopStart, loopEnd }）・失敗は null
   loading: {},          // 読み込み中の Promise
   cur: null,            // 今鳴っている曲: { name, src, gain }
-  mode: null,           // 'main' | 'boss' | null（止める）
+  mode: null,           // 'title' | 'main' | 'boss' | 'result' | null（止める）
   pending: 0,            // 切り替え待ちの番号（読み込みが遅れたときに古い指示を捨てる）
 
   // Web Audio の準備（効果音と同じ AudioContext を使う）

@@ -60,10 +60,10 @@ function check(name, ok, detail = '') {
   const want = await page.evaluate(() => CONFIG.bgm.volume);
   check('音ONで音量が戻る', Math.abs(on - want) < 0.02, String(on));
 
-  // 5) 終わりの画面で止まる
+  // 5) 終わりの画面でリザルト曲（tests/bgm-screens.js でも確かめる）
   await page.evaluate(() => { endRun('over'); });
   const endMode = await page.evaluate(() => Bgm.mode);
-  check('終わりの画面で止まる', endMode === null, String(endMode));
+  check('終わりの画面でリザルト曲に変わる', endMode === 'result', String(endMode));
 
   // 6) タイトルにクレジット表記
   await page.evaluate(() => { game.screen = 'title'; game.titleT = titleIntroEnd() + 0.1; });
