@@ -28,6 +28,11 @@ npm run open:ios  # Xcode で開く（ここから先は Xcode で署名・実�
 - Capacitor は Node 22 で動く版（v8 系）に合わせてある（v9 は Node 24 以上が必要）
 - 署名・Apple Developer の承認・提出は未了（承認待ち）
 
+## 提出の準備
+
+- 不足リスト・提出文面の下書き: `store/submission-checklist.md`・`store/metadata-draft.md`
+- 署名の形: `ios/signing.xcconfig`（Team ID などは空欄）・書き出し: `ios/ExportOptions.plist`（同じく空欄）
+
 ## まだ（提出前）
 
 - 本番のアイコン・スプラッシュ（絵は製作中）

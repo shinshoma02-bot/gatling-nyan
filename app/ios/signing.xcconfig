@@ -1,0 +1,9 @@
+// 署名の設定（テンプレート）。実際の値はApple Developerのアカウントができてから入れる
+// 使い方: Xcode の Project → Build Settings で、Debug/Release の「Based on Configuration File」にこの設定を当てる
+// 空欄の所（TEAM_ID_HERE）は、Apple Developer の Team ID（10文字）に置き換える。Team ID は秘密ではないが、取得後にだけ入れる
+
+DEVELOPMENT_TEAM = TEAM_ID_HERE
+CODE_SIGN_STYLE = Automatic
+PRODUCT_BUNDLE_IDENTIFIER = com.wadomedo.gatlingnyan
+MARKETING_VERSION = 1.0
+CURRENT_PROJECT_VERSION = 1

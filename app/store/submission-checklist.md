@@ -1,0 +1,37 @@
+# 提出の準備: 不足リスト（2026年12月時点）
+
+Apple Developer Program は契約・支払い済み。この一覧は「アカウントにサインインしなくても出来る準備」と、「アカウント操作が要るので止めている所」を分けたもの。
+
+## A. 準備済み（この環境で用意した）
+- [x] アプリの土台（Capacitor 8・iOS プロジェクト）
+- [x] バンドルID `com.wadomedo.gatlingnyan`（仮。変えるなら今のうち）
+- [x] 横向き固定・ステータスバー非表示（Info.plist）
+- [x] アイコン 1024×1024（確定版・角丸なし・透明なし）、スプラッシュ（確定版）
+- [x] 輸出コンプライアンス（`ITSAppUsesNonExemptEncryption = false`。暗号化は標準の HTTPS だけ）
+- [x] 署名の設定の形（`app/ios/signing.xcconfig`）と書き出しの設定（`app/ios/ExportOptions.plist`）。値は空欄
+- [x] 提出文面の下書き（`app/store/metadata-draft.md`）
+
+## B. まだ足りない（素材・情報）
+- [ ] **プライバシーポリシーのURL**（必須。今は未定）
+- [ ] **サポートのURL**（必須。今は未定）
+- [ ] **スクリーンショット**（必須）: iPhone の大きいサイズの機種ごと（横向きで撮影）。
+      いま `TARGETED_DEVICE_FAMILY = 1,2`（iPhone と iPad）なので、iPad の画面も必要になる。
+      → iPad を対象から外すなら iPhone だけで良い（要判断）
+- [ ] **著作権の表記**（例: 「© 2026 ○○」）。名義が決まったら入れる
+- [ ] **年齢区分の回答**（App Store Connect のアンケート。内容はネズミを撃つ漫画的な表現）
+- [ ] **App のプライバシー申告**（今は端末の中にハイスコアを保存するだけ。外へ送るデータなし）
+- [ ] **配布の国・地域**、価格（無料）
+- [ ] **実機での確認**（ノッチ側の表示、横向きの操作、音、オフライン）。Mac と実機が要る
+
+## C. アカウント操作が要るので止めている所
+Apple ID でのサインインが必要なので、この環境ではやっていない。
+1. App Store Connect で、アプリの登録（名前・バンドルID・SKU）
+2. Xcode で Apple ID をサインインし、Team ID を取得 → `signing.xcconfig` と `ExportOptions.plist` の `TEAM_ID_HERE` を置き換える
+3. 証明書・プロビジョニングの作成（Xcode の「Automatically manage signing」で作れるならそれで）
+4. Xcode で Archive → App Store Connect へアップロード（または `xcodebuild -exportArchive`）
+5. TestFlight で内部テスト → 審査へ提出
+
+## D. 審査で聞かれそうなこと
+- LINE スタンプの導線: 今は「近日公開」で押せない（無効）。審査前に文言を整える
+- 広告（AdMob）と課金（広告除去）を入れたら、プライバシー申告と審査メモを更新する（今は未実装）
+- 審査メモ（レビュアー向け）: ネット接続なしで遊べる。アカウント登録なし
