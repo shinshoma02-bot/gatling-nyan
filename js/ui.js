@@ -612,9 +612,10 @@ function telopPose(lt, L, muzzle) {
   };
 }
 
-// 背景: ステージの夜のリビングの絵を、画面いっぱいに（中央で切る）。暗い布を重ねて、文字と猫を読みやすく
+// 背景: 夜の工房の専用の絵（1920×1080）を、画面いっぱいに（中央で切る）。ゲーム本編のステージ絵は使わない
+const TITLE_BG = loadImage('assets/title-bg-v1.png');
 function drawTitleBackground(ctx, w, h) {
-  const img = ART.stage;
+  const img = TITLE_BG;
   ctx.fillStyle = '#07060d';
   ctx.fillRect(0, 0, w, h);
   if (img && img.complete && img.naturalWidth) {
