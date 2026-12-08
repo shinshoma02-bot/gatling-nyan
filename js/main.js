@@ -17,7 +17,13 @@ const game = {
   titleT: 0,         // タイトル画面の演出の時間（秒）
   stage,
   input,
-  hiscore: loadHiscore(),
+  save: null,        // ステージごとの記録（下で読む）
+  stageId: null,     // 今選んでいるステージ
+  hiscore: 0,        // 今のステージのハイスコア
+  event: null,       // 起きているランダムイベント { kind, left }
+  eventTimer: 0,     // 次のイベントまでの時間（秒）
+  eventBanner: null, // 始まりの帯 { kind, t }
+  spawnRate: 1,      // 敵の出現の速さの倍率（ステージ・イベント）
   titleCat: new Player(0, 0),
   buttons: [],       // 画面のボタン（画面座標の矩形）
   get over() { return this.screen === 'over'; },
@@ -41,8 +47,14 @@ const game = {
 
   // 敵を倒したとき: おやつを落とす
   dropSnack(e) {
-    if (this.snacks.length >= CONFIG.snack.max) return;
-    this.snacks.push(new Snack(e.x, e.y, CONFIG.enemies[e.kind].xp));
+    // おやつフィーバー中は、同じ場所に出る数が増える（1つあたりの経験値は変えない）
+    const n = this.event && this.event.kind === 'treat' ? CONFIG.events.treat.dropMul : 1;
+    for (let i = 0; i < n; i++) {
+      if (this.snacks.length >= CONFIG.snack.max) break;
+      const jx = i === 0 ? 0 : (Math.random() - 0.5) * 60;
+      const jy = i === 0 ? 0 : (Math.random() - 0.5) * 60;
+      this.snacks.push(new Snack(e.x + jx, e.y + jy, CONFIG.enemies[e.kind].xp));
+    }
     Sound.play('kill');
   },
 
@@ -91,6 +103,57 @@ const game = {
 };
 window.game = game;
 
+// ---- ステージの記録（ハイスコア・クリア・解放）。1つの保存にまとめる ----
+const STAGE_IDS = CONFIG.stages.map((s) => s.id);
+
+function loadSave() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(CONFIG.saveKey)); } catch (e) { s = null; }
+  if (!s || typeof s !== 'object') {
+    // 初めての保存: 旧い保存（リビングのハイスコア）を引き継ぐ
+    s = { hi: { [STAGE_IDS[0]]: loadHiscore() }, cleared: {}, unlocked: {}, selected: STAGE_IDS[0] };
+  }
+  s.hi = s.hi || {};
+  s.cleared = s.cleared || {};
+  s.unlocked = s.unlocked || {};
+  STAGE_IDS.forEach((id, i) => {
+    if (!(id in s.hi)) s.hi[id] = 0;
+    // 解放: 最初のステージは最初から。次は、前のステージをクリアしたら開く
+    if (i === 0 || s.cleared[STAGE_IDS[i - 1]]) s.unlocked[id] = true;
+    s.unlocked[id] = !!s.unlocked[id];
+  });
+  if (!s.unlocked[s.selected]) s.selected = STAGE_IDS[0];
+  return s;
+}
+
+function writeSave() {
+  try {
+    localStorage.setItem(CONFIG.saveKey, JSON.stringify(game.save));
+    // 旧い保存の場所にも、リビングのハイスコアを書く（古い版と数字が食い違わないように）
+    localStorage.setItem(CONFIG.storageKey, String(game.save.hi[STAGE_IDS[0]] || 0));
+  } catch (e) {
+    // 保存できない環境（プライベートモードなど）は、今回だけの記録にする
+  }
+}
+
+function stageCfg(id) {
+  return CONFIG.stages.find((s) => s.id === id);
+}
+
+// ステージを選ぶ（タイトルで）。ハイスコアは、そのステージのものに切り替える
+function selectStage(id) {
+  game.stageId = id;
+  game.save.selected = id;
+  game.hiscore = game.save.hi[id];
+  stage.setStage(id);
+  writeSave();
+}
+
+game.save = loadSave();
+game.stageId = game.save.selected;
+game.hiscore = game.save.hi[game.stageId];
+stage.setStage(game.stageId);
+
 // 1回分のプレイの状態を作り直す
 function newRun() {
   game.up = { n: {} };
@@ -114,10 +177,54 @@ function newRun() {
   game.lastHp = game.player.hp;
   game.buttons = [];
   game.ended = false;
+  game.event = null;
+  game.eventBanner = null;
+  game.eventTimer = randBetween(CONFIG.events.gapMinSec, CONFIG.events.gapMaxSec);
+  stage.setStage(game.stageId);
   Feedback.reset();
 }
 newRun();
 game.screen = 'title';
+
+function randBetween(a, b) {
+  return a + Math.random() * (b - a);
+}
+
+// ランダムイベント: 一定間隔で1つ起きる。ボスがいる間は始めない。敵の出現の速さも、ここで決める
+const EVENT_KINDS = ['rush', 'treat', 'captain'];
+function updateEvents(dt) {
+  const E = CONFIG.events;
+  if (game.eventBanner) {
+    game.eventBanner.t += dt;
+    if (game.eventBanner.t > E.bannerSec) game.eventBanner = null;
+  }
+  if (game.event) {
+    game.event.left -= dt;
+    if (game.event.left <= 0) game.event = null;
+  } else {
+    game.eventTimer -= dt;
+    if (game.eventTimer <= 0) {
+      if (game.enemies.list.some((e) => e.kind === 'boss')) {
+        game.eventTimer = 1;   // ボスがいる間は始めない（少し後で、もう一度）
+      } else {
+        startEvent(EVENT_KINDS[Math.floor(Math.random() * EVENT_KINDS.length)]);
+      }
+    }
+  }
+  const rush = game.event && game.event.kind === 'rush' ? E.rush.spawnMul : 1;
+  game.spawnRate = stageCfg(game.stageId).spawnMul * rush;
+}
+
+function startEvent(kind) {
+  const E = CONFIG.events;
+  game.event = { kind, left: E.durationSec };
+  game.eventBanner = { kind, t: 0 };
+  game.eventTimer = randBetween(E.gapMinSec, E.gapMaxSec);
+  Sound.play('event');
+  if (kind === 'captain') {
+    for (let i = 0; i < E.captain.count; i++) game.enemies.spawn('captain', game.player, stage, game.time);
+  }
+}
 
 function update(dt) {
   if (game.screen === 'title') {
@@ -136,6 +243,7 @@ function update(dt) {
     return;
   }
   game.time += dt;
+  updateEvents(dt);
 
   // 1. 移動（回転による減速・肉球ブーツを含む）
   const p = game.player;
@@ -244,8 +352,15 @@ function endRun(kind) {
   Bgm.setMode(null);
   if (game.newRecord) {
     game.hiscore = game.score();
-    saveHiscore(game.hiscore);
+    game.save.hi[game.stageId] = game.hiscore;
   }
+  if (kind === 'clear') {
+    // クリアで、このステージを「クリア済み」にして、次のステージを開く
+    game.save.cleared[game.stageId] = true;
+    const i = STAGE_IDS.indexOf(game.stageId);
+    if (i + 1 < STAGE_IDS.length) game.save.unlocked[STAGE_IDS[i + 1]] = true;
+  }
+  writeSave();
   Sound.play(kind === 'clear' ? 'clear' : 'over');
 }
 
@@ -323,6 +438,7 @@ function render() {
     game.player.fx.draw(ctx, game.player);
   }
   drawAimGuide(ctx, game.player);
+  drawStageLight(ctx, game);
   Feedback.drawWorld(ctx);
 
   // 画面座標の物（HUD・仮想スティック・3択・終わりの画面）
@@ -330,6 +446,7 @@ function render() {
   Feedback.drawScreen(ctx, screenW, screenH);
   input.drawControls(ctx, screenW, screenH);
   drawHud(ctx, game, screenW, screenH);
+  drawEventHud(ctx, game, screenW, screenH);
   Feedback.drawFlies(ctx);             // 経験値の数字（HUD の上を飛ぶ）
   if (game.levelUp) drawLevelUp(ctx, game, screenW, screenH);
   if (game.screen === 'over' || game.screen === 'clear') drawEnd(ctx, game, screenW, screenH);
@@ -353,6 +470,12 @@ function doAction(action) {
   else if (action === 'title') { game.screen = 'title'; game.titleT = 0; }
   else if (action === 'line') openExternal(CONFIG.line.url);
   else if (action === 'sound') Sound.enabled = !Sound.enabled;
+  else if (action === 'stage') {
+    // ステージは、解放済みのものだけを順に選ぶ
+    const open = CONFIG.stages.filter((s) => game.save.unlocked[s.id]);
+    const i = open.findIndex((s) => s.id === game.stageId);
+    selectStage(open[(i + 1) % open.length].id);
+  }
   Sound.play('click');
 }
 

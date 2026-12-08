@@ -38,6 +38,7 @@ function check(name, ok, detail = '') {
   // ---- A: ガトリングを止めて、10分まで生き残る → 時間切れでクリア。ボスも出ている ----
   const runA = await page.evaluate(() => {
     game.start();
+    game.eventTimer = 1e9; // ランダムイベント（隊長接近）で隊長が増えないよう、この検査では止める
     game.enemies.timer = 0.5;
     game.player.gatling.update = () => {}; // 撃たない（ボスを倒さない）
     while (game.screen === 'play' && game.time < 700) {

@@ -473,6 +473,56 @@ function drawButton(ctx, b) {
 }
 
 // ボタンを縦に並べた配置（中央寄せ）
+// ランダムイベントの帯（始まりの2秒）と、残り時間の札（イベント中）
+function drawEventHud(ctx, game, w, h) {
+  const E = CONFIG.events;
+  const b = game.eventBanner;
+  if (b) {
+    const ev = E[b.kind];
+    const a = Math.max(0, Math.min(1, b.t / 0.2, (E.bannerSec - b.t) / 0.4));
+    const bandH = 84;
+    const y = h * 0.3;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.fillStyle = 'rgba(10,8,24,0.78)';
+    ctx.fillRect(0, y, w, bandH);
+    ctx.fillStyle = ev.color;
+    ctx.fillRect(0, y, w, 4);
+    ctx.fillRect(0, y + bandH - 4, w, 4);
+    text(ctx, ev.name, w / 2, y + bandH / 2, `${FONT_BODY} 30px ${FONT_STACK}`, ev.color, 'center');
+    ctx.restore();
+  }
+  if (game.event && game.screen === 'play') {
+    const ev = E[game.event.kind];
+    const label = `${ev.name}  あと${Math.ceil(game.event.left)}秒`;
+    ctx.save();
+    ctx.font = `${FONT_BODY} 14px ${FONT_STACK}`;
+    const tw = ctx.measureText(label).width;
+    const cw = tw + 24;
+    ctx.fillStyle = 'rgba(10,8,24,0.7)';
+    ctx.beginPath();
+    ctx.roundRect(w / 2 - cw / 2, 10, cw, 26, 13);
+    ctx.fill();
+    text(ctx, label, w / 2, 23, `${FONT_BODY} 14px ${FONT_STACK}`, ev.color, 'center');
+    ctx.restore();
+  }
+}
+
+// 夜の公園: 画面を暗くして、猫のまわりだけ明るく残す（絵の上にかぶせる）
+function drawStageLight(ctx, game) {
+  const cfg = stageCfg(game.stageId);
+  if (!cfg.dark || game.screen !== 'play' || !game.player) return;
+  const p = game.player;
+  const { inner, outer } = cfg.light;
+  const g = ctx.createRadialGradient(p.x, p.y, inner, p.x, p.y, outer);
+  g.addColorStop(0, 'rgba(5,6,20,0)');
+  g.addColorStop(1, `rgba(5,6,20,${cfg.dark})`);
+  ctx.save();
+  ctx.fillStyle = g;
+  ctx.fillRect(-4000, -4000, CONFIG.room.w + 8000, CONFIG.room.h + 8000);
+  ctx.restore();
+}
+
 function buttonLayout(w, h, labels, y0) {
   const bw = Math.min(280, w * 0.8);
   const bh = 48;
@@ -934,15 +984,38 @@ function drawTitle(ctx, game, w, h) {
   ctx.globalAlpha = textA;
   text(ctx, 'ガトリングを担いだマンチカンの2Dサバイバル', w / 2, L.subY, `${FONT_BODY} 14px ${FONT_STACK}`, '#ddd', 'center');
   text(ctx, `ハイスコア ${game.hiscore}`, w / 2, L.hiscoreY, `${FONT_BODY} 14px ${FONT_STACK}`, '#fff', 'center');
+  // 解放のヒント: 次のステージが、どれをクリアすれば開くか
+  const lockedI = STAGE_IDS.findIndex((id) => !game.save.unlocked[id]);
+  if (lockedI > 0) {
+    const prev = stageCfg(STAGE_IDS[lockedI - 1]).name;
+    const next = stageCfg(STAGE_IDS[lockedI]).name;
+    // ボタンの列（ステージ・音）の下に置く（猫の絵とは重ならない場所）
+    const hintY = L.buttonsY + 2 * (48 + 14) + 48 + 18;
+    text(ctx, `「${prev}」をクリアで「${next}」が開く`, w / 2, hintY, `${FONT_BODY} 12px ${FONT_STACK}`, '#aab', 'center');
+  }
   ctx.globalAlpha = 1;
 
   // ボタン（猫の下）。登場が終わるまでは出さず、押せない（その間のタップはスキップになる）
   ctx.globalAlpha = textA;
-  game.buttons = t >= titleIntroEnd() ? buttonLayout(w, h, [
-    { label: 'はじめる', action: 'start', primary: true },
-    lineButton(),
-    { label: `音: ${Sound.enabled ? 'ON' : 'OFF'}`, action: 'sound' },
-  ], L.buttonsY) : [];
+  // 3行目は「ステージ」と「音」を半分ずつ並べる（縦の長さは2行ぶんのまま）
+  if (t >= titleIntroEnd()) {
+    const open = STAGE_IDS.filter((id) => game.save.unlocked[id]);
+    const cur = stageCfg(game.stageId).name;
+    const bw = Math.min(280, w * 0.8);
+    const half = (bw - 14) / 2;
+    const x0 = (w - bw) / 2;
+    const yRow = L.buttonsY + 2 * (48 + 14);
+    game.buttons = [
+      ...buttonLayout(w, h, [
+        { label: 'はじめる', action: 'start', primary: true },
+        lineButton(),
+      ], L.buttonsY),
+      { x: x0, y: yRow, w: half, h: 48, label: open.length > 1 ? `${cur} ▶` : cur, action: 'stage', disabled: open.length < 2 },
+      { x: x0 + half + 14, y: yRow, w: half, h: 48, label: `音: ${Sound.enabled ? 'ON' : 'OFF'}`, action: 'sound' },
+    ];
+  } else {
+    game.buttons = [];
+  }
   for (const b of game.buttons) {
     // 「はじめる」だけ、押していない間にごく小さく脈打つ（押した時の沈みは drawButton のまま）
     if (b.action === 'start' && pressAmount(b.pressedAt) === 0) {
@@ -1233,6 +1306,11 @@ const Sound = {
         this.tone(1047, 0.4, 'triangle', 0.07, null, 0.45);
         break;
       case 'over': this.tone(330, 0.8, 'triangle', 0.07, 60); break;
+      case 'event': // ランダムイベントの始まり（上がる3音）
+        this.tone(440, 0.12, 'square', 0.05);
+        this.tone(660, 0.12, 'square', 0.05, null, 0.12);
+        this.tone(880, 0.25, 'square', 0.05, null, 0.24);
+        break;
       case 'click': this.tone(760, 0.05, 'square', 0.04, 520); break;     // ボタンを押した音（音OFFなら鳴らない）
       default: break;
     }

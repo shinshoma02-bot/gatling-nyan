@@ -250,7 +250,31 @@ const CONFIG = {
   score: { kill: 10, boss: 500, clear: 1000, xp: 1 },
 
   // ハイスコアの保存先（localStorage のキー）
-  storageKey: 'gatling-nyan.hiscore',
+  storageKey: 'gatling-nyan.hiscore',   // 旧い保存（リビングのハイスコア）。今も、リビングの値を同じ場所に書く（互換）
+  saveKey: 'gatling-nyan.save',          // ステージごとのハイスコア・解放の状態・選んでいるステージ
+
+  // ステージ（上から順に解放される。最初はリビングだけ）
+  // bg: 'art' = リビングの絵 / { image, color } = 絵（読めないときは color で塗る）
+  // 家具・花壇・木などの判定は js/stage.js の STAGE_LAYOUTS にある
+  // spawnMul: 敵の出現の多さ（間隔を割る倍率）。敵の数値（体力・速さ・ダメージ）は変えない
+  // dark / light: 夜の公園の暗い視界（dark は暗さ 0〜1、light は猫の周りの明るい円の半径（px））
+  stages: [
+    { id: 'living', name: 'リビング', bg: 'art', spawnMul: 1 },
+    { id: 'garden', name: '庭', bg: { image: 'assets/stage-garden.png', color: '#3c6e3f' }, spawnMul: 1.6 },
+    { id: 'park', name: '夜の公園', bg: { image: 'assets/stage-park-night.png', color: '#1b2446' }, spawnMul: 1,
+      dark: 0.82, light: { inner: 150, outer: 340 } },
+  ],
+
+  // ランダムイベント（プレイ中に、一定間隔でどれか1つ。ボスがいる間は始めない）
+  events: {
+    gapMinSec: 90,           // 次のイベントまでの間隔（ランダム）の下限（秒）
+    gapMaxSec: 150,          // 上限（秒）
+    durationSec: 20,         // 続く時間（秒）
+    bannerSec: 2.0,          // 始まりの帯を出す時間（秒）
+    rush: { name: 'ネズミラッシュ', spawnMul: 3, color: '#ff7a6b' },      // 敵の出現が3倍くらい
+    treat: { name: 'おやつフィーバー', dropMul: 3, color: '#ffd34e' },    // おやつが出る数が3倍くらい
+    captain: { name: '隊長接近', count: 1, color: '#b99cff' },            // 大ネズミ隊長が追加で1体
+  },
 
   // タイトル画面の演出（キービジュアルの銃口から、テロップが飛び出す）
   title: {

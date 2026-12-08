@@ -372,8 +372,8 @@ class EnemyManager {
     const t = game.time;
     const s = CONFIG.spawn;
 
-    // 通常の出現（時間で種類と間隔が変わる）
-    this.timer -= dt;
+    // 通常の出現（時間で種類と間隔が変わる）。ステージ・イベントの倍率で速く減る
+    this.timer -= dt * (game.spawnRate || 1);
     if (this.timer <= 0) {
       this.timer = this.spawnInterval(t);
       if (this.list.length < s.maxAlive) this.spawn(this.pickKind(t), player, stage, t);
