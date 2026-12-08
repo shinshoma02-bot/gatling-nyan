@@ -445,8 +445,8 @@ const CONFIG = {
     credit: 'BGM: MusMus', // タイトル画面の隅の表記（利用条件）
     main: { url: 'assets/bgm/battle-main.ogg', name: 'イクスゲイナー' },        // 通常戦闘（MusMus・BGM-170）
     boss: { url: 'assets/bgm/battle-boss.ogg', name: 'Edge of the galaxy' },   // ボス戦（MusMus・BGM-045）
-    title: { url: 'assets/bgm/title.ogg', name: '（未定）' },    // タイトル画面（音源は後から届く。無い間は無音）
-    result: { url: 'assets/bgm/result.ogg', name: '（未定）' },  // リザルト画面（クリア・ゲームオーバー。音源は後から届く）
+    title: { url: 'assets/bgm/title.ogg', name: 'Sonorously Box' },   // タイトル画面（MusMus）
+    result: { url: 'assets/bgm/result.ogg', name: 'Stardrops' },     // リザルト画面（クリア・ゲームオーバー。MusMus）
   },
 
   // スタンプ作者ページ（導線）

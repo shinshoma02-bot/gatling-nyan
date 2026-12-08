@@ -88,6 +88,46 @@ server.listen(0, '127.0.0.1', async () => {
   const on = await page.evaluate(() => Bgm.master.gain.value);
   check('音ONで音量が戻る', Math.abs(on - 0.1) < 0.01, String(on));
 
+  // 3) タイトル曲・リザルト曲（本物の音源）と、画面に合わせた切り替え: タイトル→プレイ→リザルト→タイトル
+  await page.evaluate(() => { game.frozen = false; localStorage.clear(); Bgm.setMode('title'); });
+  await page.waitForFunction(() => Bgm.cache.title !== undefined, null, { timeout: 20000 });
+  const titleInfo = await page.evaluate(() => {
+    const t = Bgm.cache.title;
+    return { ok: !!t, dur: t && t.buffer.duration, loop: t && [t.loopStart, t.loopEnd] };
+  });
+  check('タイトル曲（Sonorously Box）を読める', titleInfo.ok && titleInfo.dur > 70, `長さ ${titleInfo.dur && titleInfo.dur.toFixed(1)}s`);
+  check('タイトル曲のループ位置（約0.8s〜約64.5s）', titleInfo.ok && Math.abs(titleInfo.loop[0] - 35286 / 44100) < 0.01 && Math.abs(titleInfo.loop[1] - 2843093 / 44100) < 0.01, JSON.stringify(titleInfo.loop));
+  await page.waitForFunction(() => Bgm.cur && Bgm.cur.name === 'title', null, { timeout: 5000 });
+  check('タイトル表示中はタイトル曲が鳴る', true);
+
+  await page.evaluate(() => { doAction('start'); });
+  await page.waitForFunction(() => Bgm.cur && Bgm.cur.name === 'main', null, { timeout: 5000 });
+  check('プレイ開始で戦闘曲に切り替わる', true);
+
+  await page.evaluate(() => { endRun('clear'); });
+  await page.waitForFunction(() => Bgm.cache.result !== undefined, null, { timeout: 20000 });
+  const resultInfo = await page.evaluate(() => {
+    const r = Bgm.cache.result;
+    return { ok: !!r, dur: r && r.buffer.duration, loop: r && [r.loopStart, r.loopEnd] };
+  });
+  check('リザルト曲（Stardrops）を読める', resultInfo.ok && resultInfo.dur > 130, `長さ ${resultInfo.dur && resultInfo.dur.toFixed(1)}s`);
+  check('リザルト曲のループ位置（約22.4s〜約120.0s）', resultInfo.ok && Math.abs(resultInfo.loop[0] - 987856 / 44100) < 0.01 && Math.abs(resultInfo.loop[1] - 5298676 / 44100) < 0.01, JSON.stringify(resultInfo.loop));
+  await page.waitForFunction(() => Bgm.cur && Bgm.cur.name === 'result', null, { timeout: 5000 });
+  check('クリアのリザルトでリザルト曲が鳴る', true);
+
+  await page.evaluate(() => { doAction('title'); });
+  await page.waitForFunction(() => Bgm.cur && Bgm.cur.name === 'title', null, { timeout: 5000 });
+  check('タイトルへ戻るとタイトル曲に戻る', true);
+
+  await page.evaluate(() => { Sound.enabled = false; Bgm.update(); });
+  await page.waitForTimeout(500);
+  const off2 = await page.evaluate(() => Bgm.master.gain.value);
+  check('音OFFでタイトル曲も消える', off2 < 0.01, String(off2));
+  await page.evaluate(() => { Sound.enabled = true; Bgm.update(); });
+  await page.waitForTimeout(500);
+  const on2 = await page.evaluate(() => Bgm.master.gain.value);
+  check('音ONでタイトル曲の音量が戻る', Math.abs(on2 - 0.1) < 0.01, String(on2));
+
   await page.screenshot({ path: path.join(root, 'docs', 'screenshots', 'bgm-title.png') });
   check('エラーなし', withoutBgmMissing(errors, bgm404).length === 0, withoutBgmMissing(errors, bgm404).join(' | '));
   await browser.close();
