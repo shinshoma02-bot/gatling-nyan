@@ -41,19 +41,12 @@ function check(name, ok, detail = '') {
   const started = await page.evaluate(() => game.screen);
   check('スキップの後のボタンは押せる', started === 'play', started);
 
-  // 4) キーボード: 登場中のスペースはスキップ、最初の間は無視、終わった後のスペースで開始
-  await page.evaluate(() => { doAction('title'); game.titleT = 0.2; });
-  await page.keyboard.press('Space');
-  const keyLock = await page.evaluate(() => ({ t: game.titleT, screen: game.screen }));
-  check('キーも最初の0.5秒は無視', keyLock.t === 0.2 && keyLock.screen === 'title', JSON.stringify(keyLock));
-  await page.evaluate(() => { game.titleT = 1.0; });
+  // 4) キーボードでは何も起きない（操作はタッチだけ）: 登場中も、終わった後も、Enter・スペースは効かない
+  await page.evaluate(() => { doAction('title'); game.titleT = 1.0; });
   await page.keyboard.press('Enter');
-  const keySkip = await page.evaluate(() => ({ t: game.titleT, end: titleIntroEnd(), screen: game.screen }));
-  check('キー（Enter）でも登場をスキップできる', Math.abs(keySkip.t - keySkip.end) < 1e-9 && keySkip.screen === 'title', JSON.stringify(keySkip));
-  await page.waitForTimeout(60);
   await page.keyboard.press('Space');
-  const keyStart = await page.evaluate(() => game.screen);
-  check('スキップの後、スペースで開始できる', keyStart === 'play', keyStart);
+  const keyNone = await page.evaluate(() => ({ t: game.titleT, screen: game.screen }));
+  check('キー（Enter・スペース）では登場もスキップも開始もしない', keyNone.t === 1.0 && keyNone.screen === 'title', JSON.stringify(keyNone));
 
   // 5) イーズアウトの形（最初が速く、後は減速）
   const ease = await page.evaluate(() => ({

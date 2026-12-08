@@ -18,6 +18,13 @@ function check(name, ok, detail = '') {
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   await page.goto(url);
+  // 「右へ動く」: 左スティックを右いっぱいに倒す（タッチと同じ入力。キーボードは使わない）
+  await page.evaluate(() => {
+    window.__right = (on) => {
+      const L = game.input.layout().left;
+      game.input.stickL = on ? { id: 9, x: L.x + Input.STICK_RADIUS, y: L.y } : null;
+    };
+  });
   await page.waitForTimeout(300);
   await page.evaluate(() => { game.frozen = true; game.start(); game.enemies.timer = 1e9; game.input.fire = () => true; });
 
@@ -59,7 +66,7 @@ function check(name, ok, detail = '') {
     game.input.fire = () => false;             // 撃たずに歩く
     const p = game.player;
     p.x = 600; p.y = 900; p.gatling.overheated = false;
-    game.input.keys.add('right');
+    window.__right(true);
     const idxOf = () => WALK_IMAGES.indexOf(p.spriteInfo().img);   // 歩くだけのとき（通常版）
     let changes = 0; let prev = idxOf(); const seen = new Set();
     let movingState = '';
@@ -69,13 +76,13 @@ function check(name, ok, detail = '') {
       if (idx !== prev && idx >= 0) { changes++; prev = idx; seen.add(idx); }
       movingState = p.state();
     }
-    game.input.keys.delete('right');
+    window.__right(false);
     game.simulate(0.3);
     const stopped = p.state();
     // 撃ちながら歩く → 歩行コマは止まらず進む（射撃の絵には変えない）
     game.input.fire = () => true;
     const r = new Rat(p.x + 250, p.y); r.speed = 0; r.hp = 1e9; game.enemies.list = [r];
-    game.input.keys.add('right');
+    window.__right(true);
     let fChanges = 0; let fPrev = p.frameIndex(); const fSeen = new Set();
     const shots0 = p.gatling.shots;
     let fOk = true;                            // 撃っている間は威嚇版のコマを使う
@@ -87,15 +94,15 @@ function check(name, ok, detail = '') {
     }
     const firingWhileWalking = p.state();
     const shotsWhileWalking = p.gatling.shots - shots0;
-    game.input.keys.delete('right');
+    window.__right(false);
     game.input.fire = () => false;
     game.enemies.list = [];
     // 撃つのをやめると通常版の歩行に戻る
-    game.input.keys.add('right');
+    window.__right(true);
     game.input.fire = () => false;
     game.simulate(0.2);
     const backToWalk = { state: p.state(), img: WALK_IMAGES[p.frameIndex()] === p.spriteInfo().img };
-    game.input.keys.delete('right');
+    window.__right(false);
     return { changes, distinct: seen.size, movingState, stopped, firingWhileWalking, fChanges, fDistinct: fSeen.size, shotsWhileWalking, fOk, backToWalk };
   });
   // 基準は walkFps（110ms/コマ＝毎秒約9コマ）。撃ちながらは移動が遅くなるので、コマ送りも少し遅くなる
@@ -113,7 +120,7 @@ function check(name, ok, detail = '') {
   const standFire = await page.evaluate(() => {
     game.enemies.list = [];
     const p = game.player; p.x = 600; p.y = 900; p.gatling.overheated = false; p.gatling.spin = 0.5; p.gatling.atMaxTime = 0;
-    game.input.keys.delete('right');
+    window.__right(false);
     game.input.fire = () => true;
     const r = new Rat(p.x + 250, p.y); r.speed = 0; r.hp = 1e9; game.enemies.list = [r];
     const idxs = new Set();
@@ -154,7 +161,7 @@ function check(name, ok, detail = '') {
   const fxTest = await page.evaluate(() => {
     game.enemies.list = [];
     const p = game.player; p.x = 600; p.y = 900; p.gatling.overheated = false; p.gatling.spin = 0; p.gatling.atMaxTime = 0;
-    game.input.keys.delete('right');
+    window.__right(false);
     game.input.fire = () => true;
     const r = new Rat(p.x + 250, p.y); r.speed = 0; r.hp = 1e9; game.enemies.list = [r];
     let flashSeen = false; let puffMax = 0; let anyFx = false;
@@ -186,7 +193,7 @@ function check(name, ok, detail = '') {
     const p = game.player; p.x = 600; p.y = 900; p.gatling.overheated = false; p.gatling.spin = 0.6; p.gatling.atMaxTime = 0;
     game.input.fire = () => true;
     const r = new Rat(p.x + 260, p.y - 20); r.speed = 0; r.hp = 1e9; game.enemies.list = [r];
-    game.input.keys.add('right');
+    window.__right(true);
     game.simulate(0.8);
     // 撃った瞬間で止める（フラッシュが見える）
     for (let i = 0; i < 120; i++) {
@@ -198,7 +205,7 @@ function check(name, ok, detail = '') {
   });
   check('撃ちながら歩く場面の絵は威嚇版（threat）、フラッシュと硝煙あり', walkFire.state === 'threat' && walkFire.flash && walkFire.puffs > 0, JSON.stringify(walkFire));
   await page.screenshot({ path: path.join(outDir, 'm8-walk-firing.png') });
-  await page.evaluate(() => { game.input.keys.delete('right'); game.input.fire = () => false; game.enemies.list = []; });
+  await page.evaluate(() => { window.__right(false); game.input.fire = () => false; game.enemies.list = []; });
 
   // ---- 狙いの左右で反転（右を狙う → 右向き、左を狙う → 左向き） ----
   const flip = await page.evaluate(() => {
@@ -269,10 +276,10 @@ function check(name, ok, detail = '') {
   });
 
   // ---- 歩行中のスクリーンショット（立ち絵と足元をそろえて見る） ----
-  await page.evaluate(() => { game.enemies.list = []; game.input.fire = () => false; game.player.gatling.overheated = false; game.player.gatling.spin = 0; game.player.x = 600; game.player.y = 900; game.input.keys.add('right'); game.simulate(0.3); });
+  await page.evaluate(() => { game.enemies.list = []; game.input.fire = () => false; game.player.gatling.overheated = false; game.player.gatling.spin = 0; game.player.x = 600; game.player.y = 900; window.__right(true); game.simulate(0.3); });
   await page.waitForTimeout(80);
   await page.screenshot({ path: path.join(outDir, 'm7-walk.png') });
-  await page.evaluate(() => { game.input.keys.delete('right'); game.simulate(0.3); });
+  await page.evaluate(() => { window.__right(false); game.simulate(0.3); });
   await page.waitForTimeout(80);
   await page.screenshot({ path: path.join(outDir, 'm7-base.png') });
 

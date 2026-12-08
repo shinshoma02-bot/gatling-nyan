@@ -89,7 +89,8 @@ server.listen(0, '127.0.0.1', async () => {
   check('音ONで音量が戻る', Math.abs(on - 0.1) < 0.01, String(on));
 
   // 3) タイトル曲・リザルト曲（本物の音源）と、画面に合わせた切り替え: タイトル→プレイ→リザルト→タイトル
-  await page.evaluate(() => { game.frozen = false; localStorage.clear(); Bgm.setMode('title'); });
+  // 戦闘の途中の更新が曲を戦闘曲に戻さないよう、先にタイトル画面へ戻す
+  await page.evaluate(() => { game.screen = 'title'; game.frozen = true; localStorage.clear(); Bgm.setMode('title'); });
   await page.waitForFunction(() => Bgm.cache.title !== undefined, null, { timeout: 20000 });
   const titleInfo = await page.evaluate(() => {
     const t = Bgm.cache.title;

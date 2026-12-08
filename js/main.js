@@ -365,19 +365,9 @@ function worldToScreen(x, y) {
   return { x: (x - cam.x) * viewScale, y: (y - cam.y) * viewScale };
 }
 
-// 手動ねらいの角度（猫の位置から、指・マウスの位置へ）。ねらっていなければ null
+// 手動ねらいの角度（右スティックを倒した向き）。倒していなければ null（自動ねらい）
 function manualAimFrom(p) {
-  // スマホ: 右スティックを倒した向き（猫から見た方向）をそのまま狙う
-  const ang = input.touchAngle();
-  if (ang !== null) return ang;
-  // PC: マウスの位置から、猫から見た方向を求める
-  const a = input.aim();
-  if (!a) return null;
-  // 画面の位置 → 世界の位置（カメラの左上と、画面の倍率から求める）
-  const cam = cameraOrigin();
-  const wx = cam.x + a.x / viewScale;
-  const wy = cam.y + a.y / viewScale;
-  return Math.atan2(wy - p.y, wx - p.x);
+  return input.aimAngle();
 }
 
 // プレイの終わり（'over' = 体力0、'clear' = ボス撃破か10分生き残り）
@@ -586,20 +576,6 @@ canvas.addEventListener('pointerdown', (e) => {
   }
 });
 
-// キーボード: 3択は 1〜3、タイトル・終わりは Enter / R
-window.addEventListener('keydown', (e) => {
-  Sound.ensure();
-  if (game.levelUp) {
-    const n = { Digit1: 0, Digit2: 1, Digit3: 2 }[e.code];
-    if (n !== undefined) game.pressUpgrade(n);
-    return;
-  }
-  if (game.screen === 'title' && (e.code === 'Enter' || e.code === 'Space')) {
-    // 登場中のキーはスキップ（最初の短い間は無視）。終わった後に、はじめるを押す
-    if (!titleIntroInput()) doAction('start');
-  }
-  if ((game.screen === 'over' || game.screen === 'clear') && e.code === 'KeyR') doAction('start');
-});
 
 let last = performance.now();
 function frame(now) {

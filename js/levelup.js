@@ -335,7 +335,7 @@ function drawLevelUp(ctx, game, w, h) {
     ctx.fill();
     ctx.stroke();
 
-    // 番号（キーの 1〜3）
+    // 番号（並びの順。1〜3）
     ctx.fillStyle = '#fff';
     ctx.font = `${FONT_NUM} 14px ${FONT_STACK}`;
     ctx.textAlign = 'left';
