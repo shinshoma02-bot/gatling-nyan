@@ -62,6 +62,8 @@ function check(name, ok, detail = '') {
   await page.evaluate(() => { game.start(); game.enemies.timer = 9999; game.time = 170; game.enemies.update(0.1, game.player, stage, game); });
   check('3分より前はカラスが出ない', (await page.evaluate(() => game.enemies.list.filter((e) => e.kind === 'crow').length)) === 0);
   const spawned = await page.evaluate(() => {
+    // 部屋の真ん中に置く（壁ぎわだと、出現の場所が部屋の中へ寄せられて、距離が短くなるため）
+    game.player.x = CONFIG.room.w / 2; game.player.y = CONFIG.room.h / 2;
     game.time = 181;
     // 出た瞬間（その1コマ）の距離を測る（そのあとは影が猫へ寄る）
     let dist = null;

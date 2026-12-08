@@ -148,6 +148,9 @@ function loadSave() {
   s.perm = s.perm || {};
   for (const id of PERM_IDS) s.perm[id] = Math.min(CONFIG.perm.maxLevel, Math.max(0, Number(s.perm[id]) || 0));
   s.endless = s.endless || {};
+  // 操作方法（設定）と音のON/OFF。古い保存には無いので、ここで既定を入れる
+  s.control = CONFIG.control.modes.includes(s.control) ? s.control : CONFIG.control.default;
+  s.sound = s.sound !== false;
   return s;
 }
 
@@ -175,6 +178,8 @@ function selectStage(id) {
 }
 
 game.save = loadSave();
+input.setMode(game.save.control);   // 保存してある操作方法で始まる
+Sound.enabled = game.save.sound;     // 保存してある音のON/OFF
 game.stageId = game.save.selected;
 game.hiscore = game.save.hi[game.stageId];
 stage.setStage(game.stageId);
@@ -286,11 +291,20 @@ function update(dt) {
   p.update(dt, input.move(), stage);
 
   // 2. ガトリング: 射程内で最も近い敵をねらって撃つ
-  const target = game.enemies.nearest(p.x, p.y, CONFIG.gatling.range);
+  // ねらう敵: ツインは射程（gatling.range）内で一番近い。1本スティックの2方式は自動ねらいの射程（control.autoRange）内で一番近い
+  const control = game.save.control;
+  const target = game.enemies.nearest(p.x, p.y, control === 'twin' ? CONFIG.gatling.range : CONFIG.control.autoRange);
   const shotsBefore = p.gatling.shots;
   const manualAim = manualAimFrom(p);
   p.gatling.assistTo = manualAim === null ? null : aimAssistAngle(p, manualAim, game.enemies.list);
-  p.gatling.update(dt, target, p, game.bullets, input.fire(), manualAim);
+  // 撃つかどうか: 完全自動は、敵が射程にいる間は撃つ（熱くなった後の撃ち直しは、ガトリング側で決まる）。他は指で決める
+  let trigger = input.fire();
+  let resumeLeft = 0;
+  if (control === 'full') {
+    trigger = target !== null;
+    resumeLeft = CONFIG.control.fullResumeLeft;
+  }
+  p.gatling.update(dt, target, p, game.bullets, trigger, manualAim, resumeLeft);
   p.fx.update(dt, p, p.gatling.shots - shotsBefore); // 銃口フラッシュ・硝煙
   if (p.gatling.shots !== game.lastShots) {
     game.lastShots = p.gatling.shots;
@@ -463,6 +477,10 @@ function render() {
     drawShop(ctx, game, screenW, screenH);
     return;
   }
+  if (game.screen === 'settings') {
+    drawSettings(ctx, game, screenW, screenH);
+    return;
+  }
   if (game.screen === 'title') {
     drawTitle(ctx, game, screenW, screenH);
     return;
@@ -525,7 +543,10 @@ function doAction(action) {
   if (action === 'start') { game.start(); Bgm.setMode('main'); }
   else if (action === 'title') { game.screen = 'title'; game.titleT = 0; Bgm.setMode('title'); }
   else if (action === 'line') openExternal(CONFIG.line.url);
-  else if (action === 'sound') Sound.enabled = !Sound.enabled;
+  else if (action === 'sound') { Sound.enabled = !Sound.enabled; game.save.sound = Sound.enabled; writeSave(); }
+  else if (action === 'settings') game.screen = 'settings';
+  else if (action === 'settingsBack') { game.screen = 'title'; game.titleT = titleIntroEnd(); Bgm.setMode('title'); }
+  else if (action.startsWith('ctrl:')) setControl(action.slice(5));
   else if (action === 'shop') game.screen = 'shop';
   else if (action === 'shopBack') { game.screen = 'title'; game.titleT = titleIntroEnd(); Bgm.setMode('title'); }
   else if (action === 'endless') startEndless();
@@ -537,6 +558,14 @@ function doAction(action) {
     selectStage(open[(i + 1) % open.length].id);
   }
   Sound.play('click');
+}
+
+// 操作方法を変えて、保存する（次のプレイからも、この方法で始まる）
+function setControl(mode) {
+  if (!CONFIG.control.modes.includes(mode)) return;
+  game.save.control = mode;
+  input.setMode(mode);
+  writeSave();
 }
 
 // 3択を選ぶ: 押した反応のあと（pressMs）に選ぶ。二重に押しても1回だけ

@@ -52,6 +52,7 @@ class Gatling {
     this.atMaxTime = 0;     // 最大回転のまま撃ち続けた秒数（オーバーヒート判定用）
     this.overheated = false;
     this.overheatLeft = 0;  // オーバーヒート残り秒数
+    this.overheatTotal = 0; // そのオーバーヒートの全体の秒数（撃ち直しの割合に使う）
     this.overheatCount = 0; // オーバーヒートした回数
     this.shotAcc = 0;       // 次の1発までの溜まり（1で1発）
     this.aim = -Math.PI / 2;
@@ -83,7 +84,8 @@ class Gatling {
   // target: 最寄りの敵（なければ null）。origin: 猫の位置。bullets: 毛玉の配列
   // trigger: 射撃ボタンを押しているか（長押しの間だけ撃つ。狙いは押していなくても合わせる）
   // manualAim: 手動ねらいの角度（ラジアン）。null なら自動ねらい（一番近い敵）
-  update(dt, target, origin, bullets, trigger = true, manualAim = null) {
+  // resumeLeft: オーバーヒート中でも、残り冷却の割合（0〜1）がこれ以下になったら撃ち直す（0 = 冷え切ってから。完全自動だけ使う）
+  update(dt, target, origin, bullets, trigger = true, manualAim = null, resumeLeft = 0) {
     const c = CONFIG.gatling;
     this.manual = manualAim !== null;
     this.hasTarget = !!target || this.manual;
@@ -100,7 +102,7 @@ class Gatling {
       this.firing = false;
       this.overheatLeft -= dt;
       this.spin = Math.max(0, this.spin - dt / c.spinDownSec);
-      if (this.overheatLeft <= 0) this.overheated = false;
+      if (this.overheatLeft <= 0 || this.overheatLeft <= resumeLeft * this.overheatTotal) this.overheated = false;
       return;
     }
 
@@ -128,6 +130,7 @@ class Gatling {
   startOverheat() {
     this.overheated = true;
     this.overheatLeft = this.overheatLength();
+    this.overheatTotal = this.overheatLeft;
     this.overheatCount += 1;
     this.atMaxTime = 0;
     this.shotAcc = 0;

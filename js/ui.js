@@ -13,13 +13,16 @@ function canvasPoint(canvas, e) {
 
 class Input {
   constructor(canvas) {
+    this.mode = 'twin';             // 操作方法: 'twin'（右スティックでねらう）・'auto'（発射ボタン）・'full'（移動だけ）
     this.stickL = null;             // 左スティック（移動）を押している指・マウス { id, x, y }（画面座標）
-    this.stickR = null;             // 右スティック（射撃・ねらい）を押している指・マウス { id, x, y }
+    this.stickR = null;             // 右スティック（射撃・ねらい・ツインのみ）を押している指・マウス { id, x, y }
+    this.fireBtn = null;            // 発射ボタン（操作方法 auto）を押している指・マウス { id }
 
     // ウィンドウから離れたら、押しっぱなし扱いを解除
     window.addEventListener('blur', () => {
       this.stickL = null;
       this.stickR = null;
+      this.fireBtn = null;
     });
 
     // 指（タッチ）と、PCのマウス（左ボタンのドラッグ）で、同じスティックを動かす
@@ -31,7 +34,8 @@ class Input {
       if (Math.hypot(pt.x - pos.left.x, pt.y - pos.left.y) <= pos.hitR) {
         this.stickL = { id: e.pointerId, x: pt.x, y: pt.y };
       } else if (Math.hypot(pt.x - pos.right.x, pt.y - pos.right.y) <= pos.hitR) {
-        this.stickR = { id: e.pointerId, x: pt.x, y: pt.y };
+        if (this.mode === 'twin') this.stickR = { id: e.pointerId, x: pt.x, y: pt.y };
+        else if (this.mode === 'auto') this.fireBtn = { id: e.pointerId };
       }
     });
     // 動かすのは、押した指（マウス）だけ。キャンバスの外へ出ても追えるように window で受ける
@@ -44,9 +48,17 @@ class Input {
     const release = (e) => {
       if (this.stickL && e.pointerId === this.stickL.id) this.stickL = null;
       if (this.stickR && e.pointerId === this.stickR.id) this.stickR = null;   // 離すと射撃も止まる
+      if (this.fireBtn && e.pointerId === this.fireBtn.id) this.fireBtn = null;
     };
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', release);
+  }
+
+  // 操作方法を変える（押している指は、いったん離す）
+  setMode(mode) {
+    this.mode = mode;
+    this.stickR = null;
+    this.fireBtn = null;
   }
 
   // スティックの位置（画面の左下・右下に固定）。土台の半径 R、判定の半径 hitR（CSSピクセル）
@@ -61,14 +73,16 @@ class Input {
     };
   }
 
-  // 射撃: 右スティックを倒している間だけ
+  // 射撃: ツインは右スティックを倒している間、発射ボタンは押している間。完全自動は main.js が決める
   fire() {
-    return this.stickR !== null;
+    if (this.mode === 'twin') return this.stickR !== null;
+    if (this.mode === 'auto') return this.fireBtn !== null;
+    return false;
   }
 
-  // ねらいの向き（ラジアン）: 右スティックを倒した方向。倒していない・15%以内なら null（自動ねらい）
+  // ねらいの向き（ラジアン）: ツインで右スティックを倒した方向。倒していない・15%以内なら null（自動ねらい）
   aimAngle() {
-    if (!this.stickR) return null;
+    if (this.mode !== 'twin' || !this.stickR) return null;
     const R = Input.STICK_RADIUS;
     const base = this.layout().right;
     const dx = (this.stickR.x - base.x) / R;
@@ -104,13 +118,36 @@ class Input {
     return { x, y };
   }
 
-  // スティックの描画。土台は常に半透明、つまみは指（マウス）の方向へ動く。射撃の間は右の土台が光る
+  // スティックと発射ボタンの描画。左は全部の操作方法で出す。右は、ツインならスティック、発射ボタンならボタン、完全自動なら無し
   drawControls(ctx, w, h) {
     const pos = this.layout(w, h);
     ctx.save();
     this.drawStick(ctx, pos.left, pos.R, this.stickL, '移動', false);
-    this.drawStick(ctx, pos.right, pos.R, this.stickR, '撃つ・ねらう', this.stickR !== null);
+    if (this.mode === 'twin') {
+      this.drawStick(ctx, pos.right, pos.R, this.stickR, '撃つ・ねらう', this.stickR !== null);
+    } else if (this.mode === 'auto') {
+      this.drawFireButton(ctx, pos.right, pos.R * CONFIG.control.fireRadiusRatio, this.fireBtn !== null);
+    }
     ctx.restore();
+  }
+
+  // 発射ボタン（押している間は色が変わる）
+  drawFireButton(ctx, c, r, pressed) {
+    ctx.globalAlpha = pressed ? 0.55 : 0.28;
+    ctx.fillStyle = pressed ? '#ff8a3c' : '#ffffff';
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.6;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `${FONT_HEAD} 16px ${FONT_STACK}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('発射', c.x, c.y);
   }
 
   drawStick(ctx, base, R, stick, label, active) {
@@ -149,6 +186,7 @@ class Input {
     ctx.fillText(label, base.x, base.y - R - 6);
   }
 }
+
 Input.STICK_RADIUS = 60;   // スティックの土台の半径（CSSピクセル）
 Input.STICK_MARGIN = 24;   // 画面の端からの余白（CSSピクセル）
 Input.STICK_DEAD = 0.15;   // 中心付近の遊び（半径に対する割合）。これより小さい傾きは無視する
@@ -467,6 +505,80 @@ function drawShop(ctx, game, w, h) {
   game.buttons.push({ x: (w - 200) / 2, y: backY, w: 200, h: 48, label: 'もどる', action: 'shopBack' });
   for (const b of game.buttons) drawButton(ctx, b);
 }
+
+// 設定の画面: 操作方法（3つから選ぶ）と、音のON/OFF。選んだものは次のプレイから効く（保存する）
+// 縦長（スマホを縦に持ったとき）は、行ごとに説明を2行にしてボタンを下に広く置く。横長は、行を細くしてボタンを右に置く
+function drawSettings(ctx, game, w, h) {
+  drawTitleBackground(ctx, w, h);
+  const C = CONFIG.control;
+  const tall = h >= 640;
+  const bw = Math.min(560, w * 0.92);
+  const x0 = (w - bw) / 2;
+  const titleY = tall ? h * 0.1 : 24;
+  text(ctx, '設定', w / 2, titleY, `${FONT_HEAD} 26px ${FONT_STACK}`, '#ffffff', 'center');
+  text(ctx, '操作方法（次のプレイから、この方法で始まります）', w / 2, titleY + (tall ? 30 : 20), `${FONT_BODY} 12px ${FONT_STACK}`, '#cfd6f0', 'center');
+  const rowH = tall ? 126 : 64;
+  const gap = tall ? 10 : 8;
+  const y0 = tall ? h * 0.2 : 84;
+  const board = (y) => {
+    ctx.save();
+    ctx.fillStyle = 'rgba(12,10,28,0.78)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.beginPath();
+    ctx.roundRect(x0, y, bw, rowH, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  };
+  // 説明の「。」で2行に分ける（縦長）。横長は1行にまとめる
+  const lines = (s) => {
+    const parts = s.split('。').filter((x) => x);
+    return tall ? parts.map((x, i) => (i < parts.length - 1 ? x + '。' : x)) : [parts.join('。')];
+  };
+  const row = (y, name, desc, label, action, disabled) => {
+    board(y);
+    text(ctx, name, x0 + 18, y + (tall ? 28 : 22), `${FONT_HEAD} 17px ${FONT_STACK}`, '#ffffff', 'left');
+    lines(desc).forEach((ln, i) => {
+      text(ctx, ln, x0 + 18, y + (tall ? 52 + i * 20 : 44), `${FONT_BODY} 12px ${FONT_STACK}`, '#cfd6f0', 'left');
+    });
+    const btn = tall
+      ? { x: x0 + 18, y: y + rowH - 40, w: bw - 36, h: 32 }
+      : { x: x0 + bw - 150, y: y + 16, w: 132, h: 32 };
+    game.buttons.push({ ...btn, label, action, disabled });
+  };
+  game.buttons = [];
+  C.modes.forEach((id, i) => {
+    const on = game.save.control === id;
+    // 今の方法は「使用中」（押せない）
+    row(y0 + i * (rowH + gap), C.names[id], C.descs[id], on ? '使用中' : '選ぶ', `ctrl:${id}`, on);
+  });
+  row(y0 + C.modes.length * (rowH + gap), '音', '効果音と音楽。オフにすると、音は出ません', Sound.enabled ? 'ON' : 'OFF', 'sound', false);
+  // もどるは左上の角（行の数に関係なく、同じ位置）
+  game.buttons.push({ x: 12, y: 12, w: 112, h: 36, label: 'もどる', action: 'settingsBack' });
+  for (const b of game.buttons) drawButton(ctx, b);
+}
+
+// 操作方法ごとの、タイトルの遊び方（1行ずつ）
+const HELP_LINES = {
+  twin: [
+    '左下のスティックで移動',
+    '右下のスティックを倒している間だけ撃つ',
+    '倒した方向を狙う（離すと自動ねらいに戻る）',
+    'スティック以外を触っても何も起きません',
+  ],
+  auto: [
+    '左下のスティックで移動',
+    '右下の発射ボタンを押している間だけ撃つ',
+    '一番近い敵を自動でねらう',
+    'ボタン・スティック以外を触っても何も起きません',
+  ],
+  full: [
+    '左下のスティックで移動',
+    '撃つのも狙うのも自動',
+    '敵が射程に入ると撃つ（熱くなると止まり、冷えると自動で撃ち直す）',
+    'スティック以外を触っても何も起きません',
+  ],
+};
 
 // ランダムイベントの帯（始まりの2秒）と、残り時間の札（イベント中）
 function drawEventHud(ctx, game, w, h) {
@@ -1010,7 +1122,7 @@ function drawTitle(ctx, game, w, h) {
       { x: x0, y: row2, w: half, h: 48, label: '強化', action: 'shop' },
       { x: x0 + half + 14, y: row2, w: half, h: 48, label: open.length > 1 ? `${cur} ▶` : cur, action: 'stage', disabled: open.length < 2 },
       ...buttonLayout(w, h, [lineButton()], L.buttonsY + 124),
-      { x: w - 124, y: 12, w: 112, h: 36, label: `音: ${Sound.enabled ? 'ON' : 'OFF'}`, action: 'sound' },
+      { x: w - 124, y: 12, w: 112, h: 36, label: '設定', action: 'settings' },
     ];
   } else {
     game.buttons = [];
@@ -1040,12 +1152,7 @@ function drawTitle(ctx, game, w, h) {
   ctx.restore();
 
   // 操作の説明（幅が狭くても収まるように短く分けて書く）。下の端は今までと同じ位置に保つ
-  const help = [
-    '左下のスティックで移動',
-    '右下のスティックを倒している間だけ撃つ',
-    '倒した方向を狙う（離すと自動ねらいに戻る）',
-    'スティック以外を触っても何も起きません',
-  ];
+  const help = HELP_LINES[game.save.control] || HELP_LINES.twin;
   help.forEach((line, i) => {
     text(ctx, line, w / 2, h - 28 - (help.length - 1 - i) * 16, `${FONT_BODY} 13px ${FONT_STACK}`, '#ccc', 'center');
   });
