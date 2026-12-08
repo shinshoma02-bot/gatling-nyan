@@ -21,6 +21,27 @@ for (let i = 1; i <= CONFIG.player.sprite.walkFrames; i++) {
   WALKH_IMAGES.push(loadImage(`assets/walkh-${i}.png`));
 }
 
+const DOWN_IMAGES = [];    // やられ（倒れる）6コマ（down-1〜6）
+for (let i = 1; i <= CONFIG.player.sprite.down.frames; i++) {
+  DOWN_IMAGES.push(loadImage(`assets/down-${i}.png`));
+}
+
+// やられの今のコマ番号（経過 t 秒）。全部終わったら最後の静止コマ
+function downFrameAt(t) {
+  const D = CONFIG.player.sprite.down;
+  let acc = 0;
+  for (let i = 0; i < D.sec.length; i++) {
+    acc += D.sec[i] / 1000;
+    if (t < acc) return i;
+  }
+  return D.sec.length - 1;
+}
+
+// やられアニメの全長（秒）
+function downTotalSec() {
+  return CONFIG.player.sprite.down.sec.reduce((a, b) => a + b, 0) / 1000;
+}
+
 function loadImage(src) {
   const img = new Image();
   img.src = src;
@@ -33,6 +54,7 @@ class Player {
     this.y = y;
     this.radius = CONFIG.player.radius;
     this.hp = CONFIG.player.hp;
+    this.downT = null;      // やられアニメの経過時間（null = 倒れていない）
     this.maxHp = CONFIG.player.hp;
     this.faceRight = false;     // 絵の向き。false は左向き（絵の元の向き）
     this.walkT = 0;             // 歩行コマ送りの時間（秒）
@@ -65,6 +87,7 @@ class Player {
   }
 
   state() {
+    if (this.downT !== null) return 'down';
     if (this.gatling.overheated) return 'overheat';
     if (this.hurtLeft > 0) return 'hurt';
     if (this.gatling.firing) return 'threat';
@@ -93,6 +116,11 @@ class Player {
     if (st === 'walk') {
       const idx = this.frameIndex();
       return { img: WALK_IMAGES[idx], feet: s.walkFeet, scale: s.walkScale, muzzle: s.muzzle.walk[idx] };
+    }
+    if (st === 'down') {
+      const D = s.down;
+      const idx = downFrameAt(this.downT);
+      return { img: DOWN_IMAGES[idx], feet: { x: D.feetX, y: D.feetY[idx] }, scale: 1, muzzle: s.muzzle.normal };
     }
     if (st === 'overheat') {
       return { img: PLAYER_IMAGES.overheat, feet: s.feet, scale: 1, muzzle: s.muzzle.overheat };

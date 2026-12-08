@@ -1009,8 +1009,7 @@ function drawEnd(ctx, game, w, h) {
   ctx.fillStyle = cleared ? 'rgba(14,16,46,0.9)' : 'rgba(8,8,18,0.92)';
   ctx.fillRect(0, 0, w, h);
 
-  // 猫の絵: クリアは大きく、光の中で通常の姿。ゲームオーバーは一回り小さく、傾けて暗い「やられ」の絵
-  // （やられ専用の絵が来るまで、仮に過熱の絵を使う）
+  // 猫の絵: クリアは大きく、光の中で通常の姿。ゲームオーバーは一回り小さく、倒れて静止したやられの絵（down-6）
   const cap = cleared ? R.clearCatPx : R.overCatPx;
   const s = Math.min(cap, h * 0.26);
   const top = h * 0.04;
@@ -1024,7 +1023,8 @@ function drawEnd(ctx, game, w, h) {
     ctx.fillRect(0, 0, w, h);
     drawCentered(ctx, PLAYER_IMAGES.base, catCx, catCy, s, s, appear(0), 0);
   } else {
-    drawCentered(ctx, PLAYER_IMAGES.overheat, catCx, catCy, s, s, 0.8 * appear(0), -0.45);
+    // やられ: 倒れて静止したコマ（down-6）。傾けない
+    drawCentered(ctx, DOWN_IMAGES[DOWN_IMAGES.length - 1], catCx, catCy, s, s, 0.8 * appear(0), 0);
   }
 
   // 見出し・ひとこと

@@ -118,9 +118,11 @@ function check(name, ok, detail = '') {
     r.takeDamage = () => {};                // 撃たれないように
     game.enemies.list.push(r);
     game.simulate(0.1);
-    return { hp: game.player.hp, over: game.over };
+    const fallen = game.dying !== null;          // 倒れるアニメの途中
+    game.simulate(downTotalSec() + 0.01);        // 倒れ切ったら結果へ
+    return { hp: game.player.hp, over: game.over, fallen };
   });
-  check('体当たりで体力が減り、0で終わる', dead.over && dead.hp === 0, `hp=${dead.hp}, over=${dead.over}`);
+  check('体当たりで体力が減り、倒れてから0で終わる', dead.over && dead.hp === 0 && dead.fallen, `hp=${dead.hp}, over=${dead.over}, fallen=${dead.fallen}`);
 
   // ---- 実プレイ風: 敵を出しながら10秒、スクリーンショット ----
   await page.evaluate(() => {

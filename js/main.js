@@ -101,6 +101,7 @@ function newRun() {
   game.snacks = [];
   game.subs = new SubWeapons();
   game.time = 0;
+  game.dying = null;      // やられアニメの経過時間（null = 倒れていない）
   game.level = 1;
   game.xp = 0;
   game.totalXp = 0;
@@ -127,6 +128,13 @@ function update(dt) {
   }
   if (game.screen !== 'play') return;
   if (game.levelUp) return; // 3択の間は時間を止める
+  // 倒れている間: 世界は止めて、やられアニメを進める。終わったら結果の画面へ
+  if (game.dying !== null) {
+    game.dying += dt;
+    game.player.downT = game.dying;
+    if (game.dying >= downTotalSec()) endRun('over');
+    return;
+  }
   game.time += dt;
 
   // 1. 移動（回転による減速・肉球ブーツを含む）
@@ -181,8 +189,10 @@ function update(dt) {
   if (p.hp < game.lastHp) { Sound.play('hurt'); Feedback.hurt(); p.hurt(); }
   game.lastHp = p.hp;
   if (p.hp <= 0) {
+    // 体力0: すぐ終わらず、倒れるアニメを見せてから結果へ（次の更新から上の処理で進む）
     p.hp = 0;
-    endRun('over');
+    game.dying = 0;
+    p.downT = 0;
     return;
   }
   // ボス撃破の後は、スロー（0.4秒）の間だけ待ってからクリア画面へ（破裂とスローが見えるように）

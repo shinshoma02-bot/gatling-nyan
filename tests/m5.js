@@ -84,6 +84,10 @@ function check(name, ok, detail = '') {
     game.player.hp = 0;
     game.simulate(0.02);
   });
+  // やられアニメの途中は、まだ結果へ行かない（倒れ切るまで待つ）
+  const mid = await page.evaluate(() => ({ screen: game.screen, dying: game.dying }));
+  check('倒れるアニメの間はまだ結果へ行かない', mid.screen === 'play' && mid.dying !== null, JSON.stringify(mid));
+  await page.evaluate(() => game.simulate(downTotalSec()));
   const over = await page.evaluate(() => ({ screen: game.screen, score: game.score(), hi: game.hiscore }));
   check('体力0でゲームオーバー', over.screen === 'over');
   const saved = await page.evaluate(() => Number(localStorage.getItem('gatling-nyan.hiscore')));
