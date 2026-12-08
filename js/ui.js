@@ -931,18 +931,15 @@ function drawTitle(ctx, game, w, h) {
   ctx.globalAlpha = 1;
 
   // 操作の説明（スマホの幅でも収まるように短く分けて書く）
+  // PC の説明は消した（Web版だけになるため）。下の端は今までと同じ位置に保つ
   const help = [
-    '【PC】移動: WASD・矢印キー',
-    '射撃: マウス長押し・スペース長押し',
-    '手動ねらい: マウスを動かすと、その方向を狙う',
-    '（マウスを画面の外へ出すと自動ねらいに戻る）',
     '【スマホ】左下のスティックで移動',
     '右下のスティックを倒している間だけ撃つ',
     '倒した方向を狙う（離すと自動ねらいに戻る）',
     'スティック以外を触っても何も起きません',
   ];
   help.forEach((line, i) => {
-    text(ctx, line, w / 2, h - 140 + i * 16, `${FONT_BODY} 13px ${FONT_STACK}`, '#ccc', 'center');
+    text(ctx, line, w / 2, h - 28 - (help.length - 1 - i) * 16, `${FONT_BODY} 13px ${FONT_STACK}`, '#ccc', 'center');
   });
   ctx.restore();
 }
