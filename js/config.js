@@ -108,6 +108,17 @@ const CONFIG = {
 
   // ガトリング
   // 操作方法（設定で選ぶ）。標準はツインスティック。残りの2つは、左スティックで移動だけ
+  // 設定の値（音量は0〜100%を10%刻み。ボタンの大きさは小・中・大）
+  settings: {
+    volStep: 10,
+    volDefault: 100,
+    sizeIds: ['small', 'mid', 'large'],
+    sizeNames: { small: '小', mid: '中', large: '大' },
+    sizeScale: { small: 0.8, mid: 1, large: 1.25 },   // スティックの土台の半径に掛ける割合
+    sizeDefault: 'mid',
+  },
+  // ポーズ中のBGMの大きさ（今の音量に掛ける。1 = 下げない）
+  pause: { bgmDuck: 0.25 },
   control: {
     modes: ['twin', 'auto', 'full'],
     default: 'twin',

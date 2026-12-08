@@ -31,6 +31,13 @@ const game = {
   earned: 0,         // 今の結果で増えたおやつポイント
   pointsCounted: 0,  // このプレイで、おやつポイントに数え終わった経験値（重ねて数えない）
   titleCat: new Player(0, 0),
+  settingsPage: 'top',   // 設定の画面: 'top' | 'control' | 'sound' | 'buttons'
+  settingsFrom: 'title', // 設定を開いた元（もどる先）: 'title' | 'pause'
+  settingsPreview: null, // 試し場の矩形（描いた時に決まる）
+  trial: { L: null, R: null, F: null },   // 試し場で触っている指
+  pauseConfirm: false,   // ポーズの「タイトルへもどる」の確認中か
+  guide: { cat: 'enemy', scroll: 0, max: 0, drag: null },   // ガイドの画面（カテゴリ・スクロール）
+  runControl: 'twin',    // 今のプレイの操作方法（プレイ中は変えない。次のプレイから効く）
   buttons: [],       // 画面のボタン（画面座標の矩形）
   get over() { return this.screen === 'over'; },
 
@@ -150,7 +157,13 @@ function loadSave() {
   s.endless = s.endless || {};
   // 操作方法（設定）と音のON/OFF。古い保存には無いので、ここで既定を入れる
   s.control = CONFIG.control.modes.includes(s.control) ? s.control : CONFIG.control.default;
-  s.sound = s.sound !== false;
+  // 音量（BGM・効果音を別々に 0〜100%）。古い保存の「音ON/OFF」は、OFFなら0%、ONなら100%にする
+  const V = CONFIG.settings;
+  const snap = (v) => Math.min(100, Math.max(0, Math.round(Number(v) / V.volStep) * V.volStep));
+  const legacy = s.sound === false ? 0 : V.volDefault;
+  s.vol = { bgm: snap(s.vol?.bgm ?? legacy), sfx: snap(s.vol?.sfx ?? legacy) };
+  delete s.sound;
+  s.btnSize = V.sizeIds.includes(s.btnSize) ? s.btnSize : V.sizeDefault;
   return s;
 }
 
@@ -179,7 +192,7 @@ function selectStage(id) {
 
 game.save = loadSave();
 input.setMode(game.save.control);   // 保存してある操作方法で始まる
-Sound.enabled = game.save.sound;     // 保存してある音のON/OFF
+applySettings();                     // 保存してある音量・ボタンの大きさ
 GameCenter.init();                   // アプリ版のみ: Game Center へ静かにサインイン（Web版は何もしない）
 game.stageId = game.save.selected;
 game.hiscore = game.save.hi[game.stageId];
@@ -187,6 +200,9 @@ stage.setStage(game.stageId);
 
 // 1回分のプレイの状態を作り直す
 function newRun() {
+  // このプレイの操作方法は、ここで決めて固定する（プレイ中に設定で変えても、今のランは変わらない）
+  input.setMode(game.save.control);
+  game.runControl = game.save.control;
   game.up = { n: {} };
   game.player = new Player(CONFIG.room.w / 2, CONFIG.room.h * 0.75);
   game.player.gatling = new Gatling(game.up.n);
@@ -293,7 +309,7 @@ function update(dt) {
 
   // 2. ガトリング: 射程内で最も近い敵をねらって撃つ
   // ねらう敵: ツインは射程（gatling.range）内で一番近い。1本スティックの2方式は自動ねらいの射程（control.autoRange）内で一番近い
-  const control = game.save.control;
+  const control = game.runControl;
   const target = game.enemies.nearest(p.x, p.y, control === 'twin' ? CONFIG.gatling.range : CONFIG.control.autoRange);
   const shotsBefore = p.gatling.shots;
   const manualAim = manualAimFrom(p);
@@ -484,6 +500,10 @@ function render() {
     drawSettings(ctx, game, screenW, screenH);
     return;
   }
+  if (game.screen === 'guide') {
+    drawGuide(ctx, game, screenW, screenH);
+    return;
+  }
   if (game.screen === 'title') {
     drawTitle(ctx, game, screenW, screenH);
     return;
@@ -510,7 +530,7 @@ function render() {
   for (const b of game.bullets) b.draw(ctx);
   game.subs.draw(ctx, game.player);
   // 終わりの画面では猫の絵を描かない（結果の文字の後ろに透けないように）
-  if (game.screen === 'play') {
+  if (game.screen === 'play' || game.screen === 'pause') {
     game.player.draw(ctx);
     game.player.fx.draw(ctx, game.player);
   }
@@ -521,11 +541,22 @@ function render() {
   // 画面座標の物（HUD・仮想スティック・3択・終わりの画面）
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   Feedback.drawScreen(ctx, screenW, screenH);
-  input.drawControls(ctx, screenW, screenH);
+  if (game.screen === 'play') input.drawControls(ctx, screenW, screenH);
   drawHud(ctx, game, screenW, screenH);
   drawEventHud(ctx, game, screenW, screenH);
   Feedback.drawFlies(ctx);             // 経験値の数字（HUD の上を飛ぶ）
   if (game.levelUp) drawLevelUp(ctx, game, screenW, screenH);
+  // ポーズボタン（プレイ中だけ。3択・やられの間は出さない）
+  if (game.screen === 'play') {
+    if (!game.levelUp && game.dying === null) {
+      const pb = pauseButtonRect(screenW);
+      game.buttons = [pb];
+      drawButton(ctx, pb);
+    } else {
+      game.buttons = [];
+    }
+  }
+  if (game.screen === 'pause') drawPause(ctx, game, screenW, screenH);
   if (game.screen === 'over' || game.screen === 'clear') drawEnd(ctx, game, screenW, screenH);
 }
 
@@ -546,10 +577,21 @@ function doAction(action) {
   if (action === 'start') { game.start(); Bgm.setMode('main'); }
   else if (action === 'title') { game.screen = 'title'; game.titleT = 0; Bgm.setMode('title'); }
   else if (action === 'line') openExternal(CONFIG.line.url);
-  else if (action === 'sound') { Sound.enabled = !Sound.enabled; game.save.sound = Sound.enabled; writeSave(); }
-  else if (action === 'settings') game.screen = 'settings';
-  else if (action === 'settingsBack') { game.screen = 'title'; game.titleT = titleIntroEnd(); Bgm.setMode('title'); }
+  else if (action === 'settings') openSettings('title');
+  else if (action === 'guide') { game.screen = 'guide'; game.guide.scroll = 0; game.guide.drag = null; }
+  else if (action === 'guideBack') { game.screen = 'title'; game.titleT = titleIntroEnd(); Bgm.setMode('title'); }
+  else if (action.startsWith('guideCat:')) { game.guide.cat = action.slice(9); game.guide.scroll = 0; }
+  else if (action === 'pause') pauseRun();
+  else if (action === 'resume') resumeRun();
+  else if (action === 'pauseSettings') openSettings('pause');
+  else if (action === 'pauseTitle') game.pauseConfirm = true;
+  else if (action === 'pauseTitleNo') game.pauseConfirm = false;
+  else if (action === 'pauseTitleYes') { game.screen = 'title'; game.titleT = 0; game.pauseConfirm = false; game.buttons = []; Bgm.setMode('title'); }
+  else if (action === 'settingsBack') settingsBack();
+  else if (action.startsWith('settingsPage:')) { game.settingsPage = action.slice(13); game.trial = { L: null, R: null, F: null }; }
   else if (action.startsWith('ctrl:')) setControl(action.slice(5));
+  else if (action.startsWith('size:')) setBtnSize(action.slice(5));
+  else if (action.startsWith('vol:')) { const [, k, d] = action.split(':'); changeVolume(k, Number(d)); }
   else if (action === 'shop') game.screen = 'shop';
   else if (action === 'shopBack') { game.screen = 'title'; game.titleT = titleIntroEnd(); game.permConfirm = false; Bgm.setMode('title'); }
   else if (action === 'endless') startEndless();
@@ -572,8 +614,75 @@ function doAction(action) {
 function setControl(mode) {
   if (!CONFIG.control.modes.includes(mode)) return;
   game.save.control = mode;
-  input.setMode(mode);
+  // プレイ中（ポーズ中を含む）は、今のランの操作方法を変えない。次のプレイから効く（newRun で反映）
+  if (!inRunNow()) input.setMode(mode);
   writeSave();
+}
+
+// プレイの途中（ポーズ・ポーズの設定）か
+function inRunNow() {
+  return game.screen === 'pause' || (game.screen === 'settings' && game.settingsFrom === 'pause');
+}
+
+// 音量と、ボタンの大きさを、実際の出力へ反映する
+function applySettings() {
+  Sound.setSfxVolume(game.save.vol.sfx / 100);
+  Bgm.vol = game.save.vol.bgm / 100;
+  input.setSize(game.save.btnSize);
+}
+
+// 音量を 10% ずつ変える（0〜100%）。押した後の効果音で、大きさが分かる
+function changeVolume(kind, dir) {
+  game.save.vol[kind] = Math.min(100, Math.max(0, game.save.vol[kind] + dir * CONFIG.settings.volStep));
+  applySettings();
+  writeSave();
+}
+
+function setBtnSize(id) {
+  if (!CONFIG.settings.sizeIds.includes(id)) return;
+  game.save.btnSize = id;
+  applySettings();
+  writeSave();
+}
+
+// ポーズ: プレイ中だけ入れる。時間・敵・タイマーは update が止める（画面が play でないため）
+function pauseRun() {
+  if (game.screen !== 'play') return;
+  game.screen = 'pause';
+  game.pauseConfirm = false;
+  game.buttons = [];
+  // 押しっぱなしのスティック・ボタンは、いったん離す（離した指の通知が来ない場合に備える）
+  input.stickL = null;
+  input.stickR = null;
+  input.fireBtn = null;
+}
+
+function resumeRun() {
+  if (game.screen !== 'pause') return;
+  game.screen = 'play';
+  game.pauseConfirm = false;
+  game.buttons = [];
+}
+
+// 設定を開く（from = 元の画面。もどる先になる）
+function openSettings(from) {
+  game.settingsFrom = from;
+  game.settingsPage = 'top';
+  game.trial = { L: null, R: null, F: null };
+  game.screen = 'settings';
+}
+
+// もどる: 項目の画面なら設定のトップへ。トップなら、開いた元の画面へ
+function settingsBack() {
+  if (game.settingsPage && game.settingsPage !== 'top') {
+    game.settingsPage = 'top';
+    game.trial = { L: null, R: null, F: null };
+    return;
+  }
+  if (game.settingsFrom === 'pause') { game.screen = 'pause'; game.buttons = []; return; }
+  game.screen = 'title';
+  game.titleT = titleIntroEnd();
+  Bgm.setMode('title');
 }
 
 // 3択を選ぶ: 押した反応のあと（pressMs）に選ぶ。二重に押しても1回だけ
@@ -601,16 +710,18 @@ canvas.addEventListener('pointerdown', (e) => {
   const pt = canvasPoint(canvas, e);
   const x = pt.x;
   const y = pt.y;
-  if (game.levelUp) {
+  if (game.screen === 'play' && game.levelUp) {
     const i = levelUpHit(game, x, y);
     if (i >= 0) game.pressUpgrade(i);
     return;
   }
   if (titleIntroInput()) return;
-  if (game.screen !== 'play') {
-    const b = game.buttons.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
-    if (b) doAction(b.action);
-  }
+  const b = game.buttons.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+  if (b) { doAction(b.action); return; }
+  // 設定の試し場: 触ったスティック・発射ボタンを動かす
+  if (game.screen === 'settings') settingsTrialDown(game, x, y, e.pointerId);
+  // ガイドの一覧: ドラッグでスクロール
+  if (game.screen === 'guide') guideDown(game, x, y, e.pointerId);
 });
 
 
@@ -619,17 +730,22 @@ function frame(now) {
   // タブ切り替え直後などの大きな時間差は0.1秒までに抑える
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
+  // ポーズ中のBGMは小さく（設定の画面では、そのままの大きさで確かめられる）
+  Bgm.duck = game.screen === 'pause' ? CONFIG.pause.bgmDuck : 1;
   Bgm.update();   // 音量（音OFFなら0）
   if (!game.frozen) {
     // 大物撃破のスロー中は、ゲームの時間をゆっくり進める（演出の時間は実時間で進む）
     game.simulate(dt * CONFIG.timeScale * Feedback.slowScale());
-    Feedback.update(dt);
+    // ポーズ中は、演出の時間も止める
+    if (game.screen !== 'pause') Feedback.update(dt);
   }
-  // 3択の押した反応が終わったら、選ぶ
-  if (game.levelUp && game.levelUp.pressAt && performance.now() - game.levelUp.pressAt >= CONFIG.ui.pressMs) {
+  // 3択の押した反応が終わったら、選ぶ（プレイ中だけ）
+  if (game.screen === 'play' && game.levelUp && game.levelUp.pressAt && performance.now() - game.levelUp.pressAt >= CONFIG.ui.pressMs) {
     game.chooseUpgrade(game.levelUp.pressI);
   }
   render();
   requestAnimationFrame(frame);
 }
+// 画面が裏に回った（アプリを閉じた・別のタブへ行った）時は、自動でポーズに入る
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseRun(); });
 requestAnimationFrame(frame);

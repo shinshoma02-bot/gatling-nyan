@@ -17,6 +17,7 @@ class Input {
     this.stickL = null;             // 左スティック（移動）を押している指・マウス { id, x, y }（画面座標）
     this.stickR = null;             // 右スティック（射撃・ねらい・ツインのみ）を押している指・マウス { id, x, y }
     this.fireBtn = null;            // 発射ボタン（操作方法 auto）を押している指・マウス { id }
+    this.scale = 1;                 // ボタンの大きさ（設定の小・中・大。土台の半径に掛ける）
 
     // ウィンドウから離れたら、押しっぱなし扱いを解除
     window.addEventListener('blur', () => {
@@ -54,6 +55,11 @@ class Input {
     window.addEventListener('pointercancel', release);
   }
 
+  // ボタンの大きさを変える（小・中・大。設定で選ぶ）
+  setSize(id) {
+    this.scale = CONFIG.settings.sizeScale[id] || 1;
+  }
+
   // 操作方法を変える（押している指は、いったん離す）
   setMode(mode) {
     this.mode = mode;
@@ -63,7 +69,7 @@ class Input {
 
   // スティックの位置（画面の左下・右下に固定）。土台の半径 R、判定の半径 hitR（CSSピクセル）
   layout(w = window.innerWidth, h = window.innerHeight) {
-    const R = Input.STICK_RADIUS;
+    const R = Input.STICK_RADIUS * this.scale;
     const m = Input.STICK_MARGIN;
     return {
       R,
@@ -83,7 +89,7 @@ class Input {
   // ねらいの向き（ラジアン）: ツインで右スティックを倒した方向。倒していない・15%以内なら null（自動ねらい）
   aimAngle() {
     if (this.mode !== 'twin' || !this.stickR) return null;
-    const R = Input.STICK_RADIUS;
+    const R = this.layout().R;
     const base = this.layout().right;
     const dx = (this.stickR.x - base.x) / R;
     const dy = (this.stickR.y - base.y) / R;
@@ -97,7 +103,7 @@ class Input {
     let y = 0;
 
     if (this.stickL) {
-      const R = Input.STICK_RADIUS;
+      const R = this.layout().R;
       const base = this.layout().left;
       const dx = (this.stickL.x - base.x) / R;
       const dy = (this.stickL.y - base.y) / R;
@@ -513,10 +519,7 @@ function drawShop(ctx, game, w, h) {
     drawPermConfirm(ctx, w, h, spent);
     const box = permConfirmBox(w, h);
     const by = box.y + box.h - 66;   // 板の中の下のほう
-    game.buttons = [
-      { x: w / 2 - 210, y: by, w: 200, h: 48, label: '初期化する', action: 'permResetYes' },
-      { x: w / 2 + 10, y: by, w: 200, h: 48, label: 'やめる', action: 'permResetNo' },
-    ];
+    game.buttons = confirmButtons(box, by, '初期化する', 'permResetYes', 'やめる', 'permResetNo');
   } else {
     game.buttons.push({ x: 12, y: 12, w: 112, h: 36, label: 'もどる', action: 'shopBack' });
     game.buttons.push({ x: w - 124, y: 12, w: 112, h: 36, label: '初期化', action: 'permReset', disabled: spent === 0 });
@@ -531,8 +534,8 @@ function permConfirmBox(w, h) {
   return { x: (w - bw) / 2, y: h / 2 - bh / 2 - 10, w: bw, h: bh };
 }
 
-// 初期化の確認の板を描く（後ろを暗くして、文字と2つのボタンを載せる）
-function drawPermConfirm(ctx, w, h, spent) {
+// 確認の板（後ろを暗くして、題・説明・2つのボタン）。説明は板の幅で折り返す
+function drawConfirmPanel(ctx, w, h, title, body) {
   const box = permConfirmBox(w, h);
   ctx.save();
   ctx.fillStyle = 'rgba(0,0,0,0.55)';
@@ -543,61 +546,25 @@ function drawPermConfirm(ctx, w, h, spent) {
   ctx.roundRect(box.x, box.y, box.w, box.h, 14);
   ctx.fill();
   ctx.stroke();
+  ctx.font = `${FONT_BODY} 13px ${FONT_STACK}`;
+  const lines = wrapJa(ctx, body, box.w - 40).slice(0, 2);
   ctx.restore();
-  text(ctx, '本当に初期化しますか？', w / 2, box.y + 40, `${FONT_HEAD} 20px ${FONT_STACK}`, '#ffffff', 'center');
-  text(ctx, `買った強化が全部なくなります（使ったおやつポイント ${spent} pt が戻ります）`, w / 2, box.y + 74, `${FONT_BODY} 13px ${FONT_STACK}`, '#cfd6f0', 'center');
+  text(ctx, title, w / 2, box.y + 40, `${FONT_HEAD} 20px ${FONT_STACK}`, '#ffffff', 'center');
+  lines.forEach((ln, i) => text(ctx, ln, w / 2, box.y + 74 + i * 22, `${FONT_BODY} 13px ${FONT_STACK}`, '#cfd6f0', 'center'));
 }
 
-// 設定の画面: 操作方法（3つから選ぶ）と、音のON/OFF。選んだものは次のプレイから効く（保存する）
-// 縦長（スマホを縦に持ったとき）は、行ごとに説明を2行にしてボタンを下に広く置く。横長は、行を細くしてボタンを右に置く
-function drawSettings(ctx, game, w, h) {
-  drawTitleBackground(ctx, w, h);
-  const C = CONFIG.control;
-  const tall = h >= 640;
-  const bw = Math.min(560, w * 0.92);
-  const x0 = (w - bw) / 2;
-  const titleY = tall ? h * 0.1 : 24;
-  text(ctx, '設定', w / 2, titleY, `${FONT_HEAD} 26px ${FONT_STACK}`, '#ffffff', 'center');
-  text(ctx, '操作方法（次のプレイから、この方法で始まります）', w / 2, titleY + (tall ? 30 : 20), `${FONT_BODY} 12px ${FONT_STACK}`, '#cfd6f0', 'center');
-  const rowH = tall ? 126 : 64;
-  const gap = tall ? 10 : 8;
-  const y0 = tall ? h * 0.2 : 84;
-  const board = (y) => {
-    ctx.save();
-    ctx.fillStyle = 'rgba(12,10,28,0.78)';
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-    ctx.beginPath();
-    ctx.roundRect(x0, y, bw, rowH, 12);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  };
-  // 説明の「。」で2行に分ける（縦長）。横長は1行にまとめる
-  const lines = (s) => {
-    const parts = s.split('。').filter((x) => x);
-    return tall ? parts.map((x, i) => (i < parts.length - 1 ? x + '。' : x)) : [parts.join('。')];
-  };
-  const row = (y, name, desc, label, action, disabled) => {
-    board(y);
-    text(ctx, name, x0 + 18, y + (tall ? 28 : 22), `${FONT_HEAD} 17px ${FONT_STACK}`, '#ffffff', 'left');
-    lines(desc).forEach((ln, i) => {
-      text(ctx, ln, x0 + 18, y + (tall ? 52 + i * 20 : 44), `${FONT_BODY} 12px ${FONT_STACK}`, '#cfd6f0', 'left');
-    });
-    const btn = tall
-      ? { x: x0 + 18, y: y + rowH - 40, w: bw - 36, h: 32 }
-      : { x: x0 + bw - 150, y: y + 16, w: 132, h: 32 };
-    game.buttons.push({ ...btn, label, action, disabled });
-  };
-  game.buttons = [];
-  C.modes.forEach((id, i) => {
-    const on = game.save.control === id;
-    // 今の方法は「使用中」（押せない）
-    row(y0 + i * (rowH + gap), C.names[id], C.descs[id], on ? '使用中' : '選ぶ', `ctrl:${id}`, on);
-  });
-  row(y0 + C.modes.length * (rowH + gap), '音', '効果音と音楽。オフにすると、音は出ません', Sound.enabled ? 'ON' : 'OFF', 'sound', false);
-  // もどるは左上の角（行の数に関係なく、同じ位置）
-  game.buttons.push({ x: 12, y: 12, w: 112, h: 36, label: 'もどる', action: 'settingsBack' });
-  for (const b of game.buttons) drawButton(ctx, b);
+// 確認の板の中の2つのボタン（板の幅に合わせる。狭い画面でも外へ出ない）
+function confirmButtons(box, by, yesLabel, yesAction, noLabel, noAction) {
+  const bw = (box.w - 50) / 2;
+  return [
+    { x: box.x + 20, y: by, w: bw, h: 48, label: yesLabel, action: yesAction },
+    { x: box.x + 30 + bw, y: by, w: bw, h: 48, label: noLabel, action: noAction },
+  ];
+}
+
+// 初期化の確認
+function drawPermConfirm(ctx, w, h, spent) {
+  drawConfirmPanel(ctx, w, h, '本当に初期化しますか？', `買った強化が全部なくなります（使ったおやつポイント ${spent} pt が戻ります）`);
 }
 
 // 操作方法ごとの、タイトルの遊び方（1行ずつ）
@@ -1165,6 +1132,7 @@ function drawTitle(ctx, game, w, h) {
       { x: x0 + half + 14, y: row2, w: half, h: 48, label: open.length > 1 ? `${cur} ▶` : cur, action: 'stage', disabled: open.length < 2 },
       ...buttonLayout(w, h, [lineButton()], L.buttonsY + 124),
       { x: w - 124, y: 12, w: 112, h: 36, label: '設定', action: 'settings' },
+      { x: w - 244, y: 12, w: 112, h: 36, label: 'ガイド', action: 'guide' },
       // Game Center のランキング（アプリ版でサインイン済みの時だけ。Web版・未サインインでは出さない）
       ...(GameCenter.canShowBoards() ? [{ x: 12, y: 12, w: 112, h: 36, label: CONFIG.gamecenter.buttonLabel, action: 'gcBoards' }] : []),
     ];
@@ -1377,12 +1345,25 @@ const Sound = {
   enabled: true,
   ac: null,
   lastShot: 0,
+  out: null,      // 効果音の出口（音量）
+  sfxVol: 1,
   ensure() {
     if (!this.ac) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) this.ac = new AC();
     }
     if (this.ac && this.ac.state === 'suspended') this.ac.resume();
+    // 効果音の出口（音量の掛け算。BGMとは別）
+    if (this.ac && !this.out) {
+      this.out = this.ac.createGain();
+      this.out.gain.value = this.sfxVol;
+      this.out.connect(this.ac.destination);
+    }
+  },
+  // 効果音の音量（0〜1）。設定で変える
+  setSfxVolume(f) {
+    this.sfxVol = f;
+    if (this.out) this.out.gain.value = f;
   },
   tone(freq, dur, type = 'square', vol = 0.05, slideTo = null, delay = 0) {
     if (!this.enabled || !this.ac) return;
@@ -1394,7 +1375,7 @@ const Sound = {
     if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
     g.gain.setValueAtTime(vol, t0);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    o.connect(g).connect(this.ac.destination);
+    o.connect(g).connect(this.out || this.ac.destination);
     o.start(t0);
     o.stop(t0 + dur);
   },
@@ -1416,7 +1397,7 @@ const Sound = {
     const g = ac.createGain();
     g.gain.setValueAtTime(vol, t0);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    src.connect(f).connect(g).connect(ac.destination);
+    src.connect(f).connect(g).connect(this.out || ac.destination);
     src.start(t0);
     src.stop(t0 + dur);
   },
@@ -1487,3 +1468,31 @@ const Sound = {
     }
   },
 };
+
+// ---- ポーズ ----
+// プレイ中の右上（スコアの板の下）のポーズボタン。スティック・発射ボタンとは重ならない
+function pauseButtonRect(w) {
+  return { x: w - 6 - 76, y: 86, w: 76, h: 36, label: 'ポーズ', action: 'pause' };
+}
+
+// ポーズの画面: 後ろを暗くして、つづける・設定・タイトルへもどる。タイトルは確認を挟む
+function drawPause(ctx, game, w, h) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+  if (game.pauseConfirm) {
+    drawConfirmPanel(ctx, w, h, 'タイトルへ戻りますか？', 'このプレイは終わりになります。記録とおやつポイントは残りません');
+    const box = permConfirmBox(w, h);
+    game.buttons = confirmButtons(box, box.y + box.h - 66, 'タイトルへ戻る', 'pauseTitleYes', 'やめる', 'pauseTitleNo');
+  } else {
+    const y0 = h / 2 - 80;
+    text(ctx, 'ポーズ', w / 2, y0 - 34, `${FONT_HEAD} 22px ${FONT_STACK}`, '#ffffff', 'center');
+    game.buttons = buttonLayout(w, h, [
+      { label: 'つづける', action: 'resume', primary: true },
+      { label: '設定', action: 'pauseSettings' },
+      { label: 'タイトルへもどる', action: 'pauseTitle' },
+    ], y0);
+  }
+  for (const b of game.buttons) drawButton(ctx, b);
+}

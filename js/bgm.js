@@ -9,6 +9,8 @@ const Bgm = {
   cur: null,            // 今鳴っている曲: { name, src, gain }
   mode: null,           // 'title' | 'main' | 'boss' | 'result' | null（止める）
   pending: 0,            // 切り替え待ちの番号（読み込みが遅れたときに古い指示を捨てる）
+  vol: 1,                // BGMの音量（設定。0〜1）
+  duck: 1,               // 一時的に下げる倍率（ポーズ中は下げる。1 = そのまま）
 
   // Web Audio の準備（効果音と同じ AudioContext を使う）
   ready() {
@@ -104,7 +106,7 @@ const Bgm = {
   // 毎フレーム: 音OFFなら全体を0に（効果音と連動）
   update() {
     if (!this.master || !Sound.ac) return;
-    const v = Sound.enabled ? CONFIG.bgm.volume : 0;
+    const v = Sound.enabled ? CONFIG.bgm.volume * this.vol * this.duck : 0;
     this.master.gain.setTargetAtTime(v, Sound.ac.currentTime, 0.05);
   },
 };

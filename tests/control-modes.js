@@ -54,11 +54,15 @@ function check(name, ok, detail = '') {
   const onSettings = await page.evaluate(() => game.screen);
   check('設定ボタンで設定画面へ', onSettings === 'settings', onSettings);
   const setBtns = await page.evaluate(() => game.buttons.map((b) => b.action));
-  check('設定画面に3つの操作方法・音・もどる', ['ctrl:twin', 'ctrl:auto', 'ctrl:full', 'sound', 'settingsBack'].every((a) => setBtns.includes(a)), setBtns.join(','));
+  check('設定のトップは項目のボタン（操作方法・音・ボタン）と、もどる', ['settingsPage:control', 'settingsPage:sound', 'settingsPage:buttons', 'settingsBack'].every((a) => setBtns.includes(a)) && !setBtns.some((a) => a.startsWith('ctrl:')), setBtns.join(','));
   await page.waitForTimeout(100);
   await page.screenshot({ path: path.join(outDir, 'settings-control.png') });
 
-  // 「1本スティック＋発射ボタン」を、実際にタップで選ぶ
+  // 操作方法の項目を開き、「1本スティック＋発射ボタン」を実際にタップで選ぶ
+  await tapAction('settingsPage:control');
+  await page.waitForTimeout(80);
+  const ctrlBtns = await page.evaluate(() => game.buttons.map((b) => b.action));
+  check('操作方法の画面に3方式', ['ctrl:twin', 'ctrl:auto', 'ctrl:full'].every((a) => ctrlBtns.includes(a)), ctrlBtns.join(','));
   await tapAction('ctrl:auto');
   await page.waitForTimeout(80);
   let st = await page.evaluate(() => ({ save: game.save.control, mode: input.mode, stored: JSON.parse(localStorage.getItem(CONFIG.saveKey)).control }));
@@ -70,25 +74,36 @@ function check(name, ok, detail = '') {
   st = await page.evaluate(() => ({ save: game.save.control, mode: input.mode }));
   check('次回もその方式で始まる（再読み込み後も発射ボタン）', st.save === 'auto' && st.mode === 'auto', JSON.stringify(st));
 
-  // 音のON/OFF: 設定の中で切り替える（保存する）
-  await page.evaluate(() => { game.screen = 'settings'; });
-  await tapAction('sound');
+  // 音量: BGMを0%まで下げる（消音）→ 保存 → 再読み込みで保たれる → 100%に戻す
+  await page.evaluate(() => { game.screen = 'settings'; game.settingsPage = 'sound'; });
   await page.waitForTimeout(80);
-  let snd = await page.evaluate(() => ({ on: Sound.enabled, stored: JSON.parse(localStorage.getItem(CONFIG.saveKey)).sound }));
-  check('設定の音をOFFにできて、保存される', snd.on === false && snd.stored === false, JSON.stringify(snd));
+  for (let i = 0; i < 12; i++) await tapAction('vol:bgm:-1');
+  await page.waitForTimeout(80);
+  let v = await page.evaluate(() => ({ bgm: game.save.vol.bgm, stored: JSON.parse(localStorage.getItem(CONFIG.saveKey)).vol.bgm, gain: Bgm.vol, sfx: game.save.vol.sfx }));
+  check('BGMを押すと10%ずつ下がり、0%で止まる（保存もされる）', v.bgm === 0 && v.stored === 0 && v.gain === 0 && v.sfx === 100, JSON.stringify(v));
   await page.reload();
   await page.waitForTimeout(300);
-  snd = await page.evaluate(() => Sound.enabled);
-  check('音OFFは次回も保たれる', snd === false, String(snd));
-  await page.evaluate(() => { game.screen = 'settings'; });
-  await tapAction('sound');
+  v = await page.evaluate(() => ({ bgm: game.save.vol.bgm, gain: Bgm.vol }));
+  check('BGM 0%は次回も保たれる', v.bgm === 0 && v.gain === 0, JSON.stringify(v));
+  await page.evaluate(() => { game.screen = 'settings'; game.settingsPage = 'sound'; });
   await page.waitForTimeout(80);
-  check('音をONに戻せる', (await page.evaluate(() => Sound.enabled)) === true);
+  for (let i = 0; i < 10; i++) await tapAction('vol:bgm:1');
+  await page.waitForTimeout(80);
+  check('BGMを100%に戻せる', (await page.evaluate(() => game.save.vol.bgm === 100 && Bgm.vol === 1)));
+  // 効果音は、BGMと別に変わる
+  await tapAction('vol:sfx:-1');
+  await page.waitForTimeout(80);
+  v = await page.evaluate(() => ({ bgm: game.save.vol.bgm, sfx: game.save.vol.sfx, out: Sound.sfxVol }));
+  check('効果音はBGMと別々に変わる（90%）', v.sfx === 90 && v.bgm === 100 && Math.abs(v.out - 0.9) < 1e-9, JSON.stringify(v));
+  await tapAction('vol:sfx:1');
 
-  // 「もどる」でタイトルへ
+  // もどる: 項目 → トップ → タイトル
   await tapAction('settingsBack');
   await page.waitForTimeout(80);
-  check('もどるでタイトルへ戻る', (await page.evaluate(() => game.screen)) === 'title');
+  check('項目の画面のもどるで、設定のトップへ', (await page.evaluate(() => game.screen === 'settings' && game.settingsPage === 'top')));
+  await tapAction('settingsBack');
+  await page.waitForTimeout(80);
+  check('トップのもどるでタイトルへ戻る', (await page.evaluate(() => game.screen)) === 'title');
 
   // ---------- 2. 発射ボタン（1本スティック＋自動ねらい）の確認 ----------
   await page.evaluate(() => {
@@ -139,8 +154,11 @@ function check(name, ok, detail = '') {
   await touch('pointerup', 41, lp.x + lp.R, lp.y);
 
   // ---------- 3. 完全自動: 入力なしで、敵がいる間は撃つ ----------
+  // 方式は次のプレイから効く: 設定で選んでから、新しいプレイを始める
   await page.evaluate(() => {
     setControl('full');
+    game.start();
+    game.frozen = true; game.enemies.timer = 1e9;
     game.enemies.list = [];
     const p = game.player; p.x = 700; p.y = 900; game.player.gatling.spin = 0; game.player.gatling.overheated = false;
     const a = new Rat(p.x - 150, p.y); a.speed = 0; a.hp = 1e9;
