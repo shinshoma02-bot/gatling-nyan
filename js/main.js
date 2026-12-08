@@ -180,6 +180,7 @@ function selectStage(id) {
 game.save = loadSave();
 input.setMode(game.save.control);   // 保存してある操作方法で始まる
 Sound.enabled = game.save.sound;     // 保存してある音のON/OFF
+GameCenter.init();                   // アプリ版のみ: Game Center へ静かにサインイン（Web版は何もしない）
 game.stageId = game.save.selected;
 game.hiscore = game.save.hi[game.stageId];
 stage.setStage(game.stageId);
@@ -407,6 +408,8 @@ function endRun(kind) {
   if (game.endlessRun) {
     const sec = Math.floor(game.endlessT);
     game.save.endless[game.stageId] = Math.max(game.save.endless[game.stageId] || 0, sec);
+    // Game Center へ、スコアと生存時間を送る（アプリ版のみ。Web版・未サインインでは何もしない）
+    GameCenter.submitEndless(game.score(), sec);
   }
   if (kind === 'clear') {
     // クリアで、このステージを「クリア済み」にして、次のステージを開く
@@ -550,6 +553,7 @@ function doAction(action) {
   else if (action === 'shop') game.screen = 'shop';
   else if (action === 'shopBack') { game.screen = 'title'; game.titleT = titleIntroEnd(); game.permConfirm = false; Bgm.setMode('title'); }
   else if (action === 'endless') startEndless();
+  else if (action === 'gcBoards') GameCenter.openBoards();
   else if (action.startsWith('buy:')) buyPerm(action.slice(4));
   // 初期化は、押した直後には実行しない（確認を挟む）
   else if (action === 'permReset') game.permConfirm = true;

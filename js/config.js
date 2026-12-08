@@ -472,6 +472,12 @@ const CONFIG = {
     enabledLabel: 'LINEスタンプ作者ページ（仮）',  // 有効のときの文字（審査後は個別セットの案内に変える）
     url: 'https://store.line.me/stickershop/author/1717696/ja',
   },
+  // Game Center（アプリ版だけ）。リーダーボードのID（App Store Connect で作成済み・固定）。Web版では使わない
+  gamecenter: {
+    scoreBoard: 'gatlingnyan_endless_score',   // エンドレスのスコア
+    timeBoard: 'gatlingnyan_endless_time',     // エンドレスの生存時間（秒）
+    buttonLabel: 'ランキング',                  // ランキングを開くボタンの文字
+  },
   // 演出だけの数値（ゲームの数値・難しさには影響しない）。グレード: 小＝当たりの数字など、中＝レベルアップ・被ダメ、大＝新記録・クリア
   feedback: {
     small: {

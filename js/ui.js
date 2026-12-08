@@ -1165,6 +1165,8 @@ function drawTitle(ctx, game, w, h) {
       { x: x0 + half + 14, y: row2, w: half, h: 48, label: open.length > 1 ? `${cur} ▶` : cur, action: 'stage', disabled: open.length < 2 },
       ...buttonLayout(w, h, [lineButton()], L.buttonsY + 124),
       { x: w - 124, y: 12, w: 112, h: 36, label: '設定', action: 'settings' },
+      // Game Center のランキング（アプリ版でサインイン済みの時だけ。Web版・未サインインでは出さない）
+      ...(GameCenter.canShowBoards() ? [{ x: 12, y: 12, w: 112, h: 36, label: CONFIG.gamecenter.buttonLabel, action: 'gcBoards' }] : []),
     ];
   } else {
     game.buttons = [];
@@ -1358,6 +1360,10 @@ function drawEnd(ctx, game, w, h) {
         lineButton(),
         { label: 'タイトルへ戻る', action: 'title' },
       ], btnY);
+    // Game Center のランキング（左上の角。アプリ版でサインイン済みの時だけ）
+    if (GameCenter.canShowBoards()) {
+      game.buttons.push({ x: 12, y: 12, w: 112, h: 36, label: CONFIG.gamecenter.buttonLabel, action: 'gcBoards' });
+    }
   } else {
     game.buttons = [];
   }
