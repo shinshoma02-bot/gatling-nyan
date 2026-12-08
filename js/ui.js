@@ -292,6 +292,12 @@ function hudPanel(ctx, x, y, w, h) {
   ctx.restore();
 }
 
+// 経験値バー（右上）の位置。おやつの数字はここへ飛ぶ（drawHud と同じ値を使う）
+const HUD_XP = { w: 160, y: 62 };
+function hudXpTarget(w) {
+  return { x: w - 16 - HUD_XP.w / 2, y: HUD_XP.y + 4 };
+}
+
 function drawHud(ctx, game, w, h) {
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.7)';
@@ -349,8 +355,8 @@ function drawHud(ctx, game, w, h) {
   const rx = w - 16;
   outlinedText(ctx, `スコア ${game.score()}`, rx, 12, `${FONT_NUM} 20px ${FONT_STACK}`, '#fff', 'right');
   outlinedText(ctx, `撃破 ${game.enemies.kills}　Lv ${game.level}`, rx, 40, `${FONT_NUM} 13px ${FONT_STACK}`, '#fff', 'right');
-  const xw = 160;
-  const xy = 62;
+  const xw = HUD_XP.w;
+  const xy = HUD_XP.y;
   ctx.fillStyle = 'rgba(0,0,0,0.5)';
   ctx.fillRect(rx - xw, xy, xw, 8);
   ctx.fillStyle = '#ffb3d1';

@@ -15,6 +15,10 @@ const Feedback = {
   shakeDur: 0,  // 揺れの全体の時間
   shakeAmp: 0,  // 揺れの最大（px）
   slowT: 0,     // 大物撃破のスローの残り時間（実時間）
+  zoomT: 0,     // 寄り（ズームの打撃）の残り時間（実時間）
+  zoomDur: 0,   // 寄りの全体の時間
+  zoomAmt: 0,   // 寄りの最大（倍率の増え分）
+  flies: [],    // HUD へ飛ぶ経験値の数字 { sx, sy, tx, ty, v, big, t, popT }
 
   reset() {
     this.popups = [];
@@ -22,6 +26,8 @@ const Feedback = {
     this.hurtT = this.flashT = this.hpBlinkT = this.heatBlinkT = 0;
     this.warnT = this.shakeT = this.slowT = 0;
     this.shakeDur = this.shakeAmp = 0;
+    this.zoomT = this.zoomDur = this.zoomAmt = 0;
+    this.flies = [];
   },
 
   // 敵に当たった（小）: 数字を小さくポップさせる
@@ -103,6 +109,25 @@ const Feedback = {
     this.shakeAmp = px;
   },
 
+  // 寄り（ズームの打撃）: 一瞬だけ画面が寄って、すぐ戻る。sec 秒、amt は倍率の増え分
+  zoomPunch(sec, amt) {
+    this.zoomDur = sec;
+    this.zoomT = sec;
+    this.zoomAmt = amt;
+  },
+
+  // 今の寄りの倍率（寄っていなければ 1）。山の形（寄って戻る）
+  zoomScale() {
+    if (this.zoomT <= 0 || this.zoomDur <= 0) return 1;
+    const p = 1 - this.zoomT / this.zoomDur;
+    return 1 + this.zoomAmt * Math.sin(Math.PI * p);
+  },
+
+  // おやつの経験値の数字を、HUD（画面の座標 sx,sy → tx,ty）へ飛ばす（中）。big はレベルアップ（少し大きく）
+  xpFly(sx, sy, tx, ty, v, big) {
+    this.flies.push({ sx, sy, tx, ty, v, big, t: 0, popT: 0 });
+  },
+
   // 大物撃破（大）: 一定の時間だけ、全体の時間がゆっくりになる
   slow() {
     this.slowT = CONFIG.feedback.large.slowSec;
@@ -125,6 +150,7 @@ const Feedback = {
     const G = CONFIG.feedback.medium;
     this.flash(G);
     this.burst(x, y, G);
+    this.zoomPunch(G.zoomSec, G.zoomAmt);   // 一瞬だけ寄る（数%）
   },
 
   // 新記録・クリア（大）: キラキラを多めに、明るさも少し強く
@@ -156,6 +182,67 @@ const Feedback = {
     this.warnT = Math.max(0, this.warnT - dt);
     this.shakeT = Math.max(0, this.shakeT - dt);
     this.slowT = Math.max(0, this.slowT - dt);
+    this.zoomT = Math.max(0, this.zoomT - dt);
+    // 経験値の数字: 飛んでいる間は t が進み、着いたら弾む（popT）。弾みが終わったら消す
+    const G = CONFIG.feedback.medium;
+    for (const f of this.flies) {
+      if (f.t < G.xpFlySec) f.t += dt;
+      else f.popT += dt;
+    }
+    this.flies = this.flies.filter((f) => f.popT < G.xpPopSec);
+  },
+
+  // 画面の座標の演出（HUD の上に重ねる）: 経験値の数字が飛んで、着いて弾む
+  drawFlies(ctx) {
+    const G = CONFIG.feedback.medium;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    for (const f of this.flies) {
+      const size = f.big ? G.xpLvSize : G.xpSize;
+      if (f.t < G.xpFlySec) {
+        const p = f.t / G.xpFlySec;
+        const e = p * p;                                     // 最初はゆっくり、着く直前に速く（吸い込まれる）
+        const x = f.sx + (f.tx - f.sx) * e;
+        const y = f.sy + (f.ty - f.sy) * e - G.xpArcPx * Math.sin(Math.PI * p);   // 山なりに飛ぶ
+        // 残像の粒（後ろに3つ）
+        for (let i = 1; i <= 3; i++) {
+          const q = Math.max(0, p - i * 0.08);
+          const ee = q * q;
+          const bx = f.sx + (f.tx - f.sx) * ee;
+          const by = f.sy + (f.ty - f.sy) * ee - G.xpArcPx * Math.sin(Math.PI * q);
+          ctx.globalAlpha = 0.5 - i * 0.12;
+          ctx.fillStyle = '#ffb3d1';
+          ctx.beginPath();
+          ctx.arc(bx, by, 3.5 - i * 0.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        this.drawXpText(ctx, f.v, x, y, size, 1);
+      } else {
+        // 着いた後: 小さく弾んで消える（レベルアップは大きく弾む）
+        const k = f.popT / G.xpPopSec;
+        const top = f.big ? G.xpLvPopScale : G.xpPopScale;
+        const scale = 1 + (top - 1) * Math.sin(Math.PI * k);
+        this.drawXpText(ctx, f.v, f.tx, f.ty, size, scale, 1 - k * 0.8);
+      }
+    }
+    ctx.restore();
+  },
+
+  drawXpText(ctx, v, x, y, size, scale, alpha = 1) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.font = `${FONT_NUM} ${size}px ${FONT_STACK}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#0b0a1a';
+    ctx.strokeText(`+${v}`, 0, 0);
+    ctx.fillStyle = '#fff8d6';
+    ctx.fillText(`+${v}`, 0, 0);
+    ctx.restore();
   },
 
   // 点滅の on/off（残り時間から決める。止まっている時も同じ見た目になる）
@@ -310,3 +397,25 @@ const Feedback = {
     ctx.restore();
   },
 };
+
+// 当たった瞬間の変形（小）: つぶれて跳ねる。p=0〜1（0 が当たった瞬間）。{sx, sy} の倍率を返す
+// 直後は横に広がり縦に縮み（つぶれる）、そのあと少し上へ跳ねて、戻る。見た目だけ（当たり判定は変えない）
+function hitSquashScale(squashT) {
+  const G = CONFIG.feedback.small;
+  if (!(squashT > 0)) return { sx: 1, sy: 1 };
+  const p = 1 - squashT / G.squashSec;
+  const s = Math.sin(2 * Math.PI * p) * Math.exp(-2.5 * p);
+  return { sx: 1 + 0.6 * G.squashAmp * s, sy: 1 - G.squashAmp * s };
+}
+
+// 敵の絵を、当たった瞬間の変形つきで描く（中心 x,y を支点に。絵の描き方は drawFn に任せる）
+function withHitSquash(ctx, enemy, drawFn) {
+  const sq = hitSquashScale(enemy.squashT);
+  if (sq.sx === 1 && sq.sy === 1) { drawFn(); return; }
+  ctx.save();
+  ctx.translate(enemy.x, enemy.y);
+  ctx.scale(sq.sx, sq.sy);
+  ctx.translate(-enemy.x, -enemy.y);
+  drawFn();
+  ctx.restore();
+}

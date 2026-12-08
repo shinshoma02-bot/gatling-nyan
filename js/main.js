@@ -164,7 +164,17 @@ function update(dt) {
 
   // 4. おやつ（磁石で引き寄せ、取ると経験値）
   const magnet = upgradeEffects(p.gatling.n).magnet;
-  for (const s of game.snacks) game.addXp(s.update(dt, p, magnet));
+  for (const s of game.snacks) {
+    const n = s.update(dt, p, magnet);
+    if (n > 0) {
+      const lv0 = game.level;
+      game.addXp(n);
+      // 拾った数字は、画面の上の経験値バーへ飛ぶ（レベルが上がったら大きく）
+      const a = worldToScreen(s.x, s.y);
+      const b = hudXpTarget(screenW);
+      Feedback.xpFly(a.x, a.y, b.x, b.y, n, game.level > lv0);
+    }
+  }
   game.snacks = game.snacks.filter((s) => !s.dead);
 
   // 5. 体力の減りと、レベルアップ・終わりの判定
@@ -187,6 +197,12 @@ function update(dt) {
     Sound.play('levelup');
     Feedback.levelUp(p.x, p.y - 40);
   }
+}
+
+// ワールドの点 → 画面の点（CSS px。カメラの位置と倍率から。揺れ・寄りは含めない）
+function worldToScreen(x, y) {
+  const cam = cameraOrigin();
+  return { x: (x - cam.x) * viewScale, y: (y - cam.y) * viewScale };
 }
 
 // 手動ねらいの角度（猫の位置から、指・マウスの位置へ）。ねらっていなければ null
@@ -274,7 +290,13 @@ function render() {
   const cam = cameraOrigin();
   const k = dpr * viewScale;
   const sh = Feedback.shakeOffset();   // ボス登場の揺れ（ワールドだけ揺れる。HUDは揺れない）
-  ctx.setTransform(k, 0, 0, k, (-cam.x + sh.x) * k, (-cam.y + sh.y) * k);
+  // 寄り（ズームの打撃）: 画面の真ん中を中心に、ワールドだけ一瞬大きくする（HUDは寄らない）
+  const z = Feedback.zoomScale();
+  const cdx = (screenW * dpr) / 2;
+  const cdy = (screenH * dpr) / 2;
+  ctx.setTransform(k * z, 0, 0, k * z,
+    (-cam.x + sh.x) * k * z + (1 - z) * cdx,
+    (-cam.y + sh.y) * k * z + (1 - z) * cdy);
   stage.draw(ctx);
   game.enemies.draw(ctx, game.player);
   for (const s of game.snacks) s.draw(ctx);
@@ -293,6 +315,7 @@ function render() {
   Feedback.drawScreen(ctx, screenW, screenH);
   input.drawControls(ctx, screenW, screenH);
   drawHud(ctx, game, screenW, screenH);
+  Feedback.drawFlies(ctx);             // 経験値の数字（HUD の上を飛ぶ）
   if (game.levelUp) drawLevelUp(ctx, game, screenW, screenH);
   if (game.screen === 'over' || game.screen === 'clear') drawEnd(ctx, game, screenW, screenH);
 }

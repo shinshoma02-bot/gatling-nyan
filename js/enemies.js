@@ -12,6 +12,7 @@ class Rat {
     this.speed = c.speed;
     this.contactCd = 0;
     this.flash = 0;          // 被弾時に白く光る残り秒数
+    this.squashT = 0;        // 当たった瞬間の変形（つぶれて跳ねる）の残り時間（見た目だけ）
     this.phase = Math.random() * 10;
     this.walkT = Math.random(); // 歩行コマ送りの時間（秒）。動いている間だけ進む（止まれば同じコマのまま）
     this.kx = 0;             // ノックバックの押し幅（px/コマ。毛玉の向きに下がって、減衰する）
@@ -26,6 +27,7 @@ class Rat {
     if (this.dead) return;
     this.hp -= amount;
     this.flash = CONFIG.feedback.small.enemyFlashSec;
+    this.squashT = CONFIG.feedback.small.squashSec;
     Feedback.hit(this.x, this.y - 26, amount);
     const kb = CONFIG.enemies[this.kind].knockPx;
     if (kb && (dirX || dirY)) {
@@ -60,6 +62,7 @@ class Rat {
     if (Math.hypot(this.x - x0, this.y - y0) > 0.01) this.walkT += dt;
     this.contactCd = Math.max(0, this.contactCd - dt);
     this.flash = Math.max(0, this.flash - dt);
+    this.squashT = Math.max(0, this.squashT - dt);
     this.featherCd = Math.max(0, this.featherCd - dt);
     this.phase += dt * 14;
   }
@@ -82,13 +85,15 @@ class Rat {
     const frames = ART.mouseWalk[key];
     const walkImg = frames ? frames[Math.floor(this.walkT * CONFIG.enemies[this.kind].walkFps) % frames.length] : null;
     const img = walkImg && walkImg.complete && walkImg.naturalWidth ? walkImg : ART.mouse[key];
-    if (!drawArt(ctx, img, this.x, this.y, this.radius * 3.2, ART_ANCHORS.mouse[key], { flip, filter })) {
-      // 絵が読めない時は、丸で代わりに描く
-      ctx.fillStyle = '#9a8f9e';
-      ctx.beginPath();
-      ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    withHitSquash(ctx, this, () => {
+      if (!drawArt(ctx, img, this.x, this.y, this.radius * 3.2, ART_ANCHORS.mouse[key], { flip, filter })) {
+        // 絵が読めない時は、丸で代わりに描く
+        ctx.fillStyle = '#9a8f9e';
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
   }
 
 }
@@ -116,6 +121,7 @@ class Boss {
     this.lastGoalY = y;
     this.contactCd = 0;
     this.flash = 0;
+    this.squashT = 0;        // 当たった瞬間の変形の残り時間（見た目だけ）
     this.featherCd = 0;
     this.dead = false;
   }
@@ -124,6 +130,7 @@ class Boss {
     if (this.dead) return;
     this.hp -= amount;
     this.flash = CONFIG.feedback.small.enemyFlashSec;
+    this.squashT = CONFIG.feedback.small.squashSec;
     Feedback.hit(this.x, this.y - 26, amount);
     if (this.hp <= 0) { this.dead = true; return; }
     if (!this.rage && this.hp <= this.maxHp * CONFIG.enemies.boss.phase2.hpRatio) this.enterRage();
@@ -151,6 +158,7 @@ class Boss {
     this.rageT = Math.max(0, this.rageT - dt);
     this.contactCd = Math.max(0, this.contactCd - dt);
     this.flash = Math.max(0, this.flash - dt);
+    this.squashT = Math.max(0, this.squashT - dt);
     this.featherCd = Math.max(0, this.featherCd - dt);
 
     if (this.phase === 'approach') {
@@ -252,12 +260,14 @@ class Boss {
     if (this.rage) this.drawGlow(ctx, pulsing);
     // 絵（真上から見た円盤）。被弾で白く光り、突撃中は赤く染まる。脈打ちの拍で赤く
     const filter = this.flash > 0 ? ART_FLASH : this.charging() ? ART_CHARGE : beat ? ART_RAGE : null;
-    if (!drawArt(ctx, ART.boss, this.x, this.y, r * 2.3, ART_ANCHORS.boss, { filter })) {
-      ctx.fillStyle = '#3c4658';
-      ctx.beginPath();
-      ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    withHitSquash(ctx, this, () => {
+      if (!drawArt(ctx, ART.boss, this.x, this.y, r * 2.3, ART_ANCHORS.boss, { filter })) {
+        ctx.fillStyle = '#3c4658';
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
   }
 
   // 予告: 突撃の経路（赤い帯・突撃の長さ・ボスの幅）と、吸引の範囲（赤い円）。予備動作が進むほど濃くなる
@@ -416,6 +426,7 @@ class EnemyManager {
       this.dying.push({ x: e.x, y: e.y, kind: e.kind, radius: e.radius, flip: player.x > e.x, t: 0 });
       Feedback.pop(e.x, e.y, e.radius);
       if (e.kind === 'captain' || e.kind === 'boss') Feedback.slow();   // 大物撃破だけスロー
+      if (e.kind === 'boss') Feedback.zoomPunch(CONFIG.feedback.large.zoomSec, CONFIG.feedback.large.zoomAmt);   // ボス撃破は寄りも組にする
       if (e.kind === 'boss') game.bossDown = true;
     }
     this.list = alive;
