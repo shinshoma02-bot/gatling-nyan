@@ -351,6 +351,15 @@ const CONFIG = {
     ],
   },
 
+  // BGM（曲のファイルと、効果音に対する音量）。曲を替えるときは url と name を書き換えるだけ
+  bgm: {
+    volume: 0.1,          // 全体の音量（効果音より下。聴いて調整する値）
+    fadeSec: 0.8,         // 曲の切り替えのフェード（秒）
+    credit: 'BGM: MusMus', // タイトル画面の隅の表記（利用条件）
+    main: { url: 'assets/bgm/battle-main.ogg', name: 'イクスゲイナー' },        // 通常戦闘（MusMus・BGM-170）
+    boss: { url: 'assets/bgm/battle-boss.ogg', name: 'Edge of the galaxy' },   // ボス戦（MusMus・BGM-045）
+  },
+
   // スタンプ作者ページ（導線）
   // 今は「近日公開」で押せない（無効）。審査が通ったら enabled を true にすると、押せるボタンに戻る
   line: {

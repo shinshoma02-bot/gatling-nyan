@@ -961,6 +961,12 @@ function drawTitle(ctx, game, w, h) {
   }
   ctx.globalAlpha = 1;
 
+  // 利用条件の表記（BGMの作者。小さく右下の隅に）
+  ctx.save();
+  ctx.globalAlpha = 0.7;
+  text(ctx, CONFIG.bgm.credit, w - 10, h - 10, `${FONT_BODY} 11px ${FONT_STACK}`, '#e8e8f0', 'right');
+  ctx.restore();
+
   // 操作の説明（スマホの幅でも収まるように短く分けて書く）
   // PC の説明は消した（Web版だけになるため）。下の端は今までと同じ位置に保つ
   const help = [

@@ -185,6 +185,9 @@ function update(dt) {
   }
   game.snacks = game.snacks.filter((s) => !s.dead);
 
+  // BGM: ボスがいる間はボス曲、いなくなったら（撃破後）止めてクリア画面へ
+  Bgm.setMode(game.bossDown ? null : (game.enemies.list.some((e) => e.kind === 'boss') ? 'boss' : 'main'));
+
   // 5. 体力の減りと、レベルアップ・終わりの判定
   if (p.hp < game.lastHp) { Sound.play('hurt'); Feedback.hurt(); p.hurt(); }
   game.lastHp = p.hp;
@@ -238,6 +241,7 @@ function endRun(kind) {
   game.newRecord = game.score() > game.hiscore;
   game.endFxSpawned = false;
   game.endAt = performance.now();
+  Bgm.setMode(null);
   if (game.newRecord) {
     game.hiscore = game.score();
     saveHiscore(game.hiscore);
@@ -345,7 +349,7 @@ function doAction(action) {
   if (b && b.disabled) return;
   // 押した反応（ボタンが沈む）。音は、動作のあと（音をOFFにしたときは鳴らない）
   if (b) b.pressedAt = performance.now();
-  if (action === 'start') game.start();
+  if (action === 'start') { game.start(); Bgm.setMode('main'); }
   else if (action === 'title') { game.screen = 'title'; game.titleT = 0; }
   else if (action === 'line') openExternal(CONFIG.line.url);
   else if (action === 'sound') Sound.enabled = !Sound.enabled;
@@ -409,6 +413,7 @@ function frame(now) {
   // タブ切り替え直後などの大きな時間差は0.1秒までに抑える
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
+  Bgm.update();   // 音量（音OFFなら0）
   if (!game.frozen) {
     // 大物撃破のスロー中は、ゲームの時間をゆっくり進める（演出の時間は実時間で進む）
     game.simulate(dt * CONFIG.timeScale * Feedback.slowScale());
