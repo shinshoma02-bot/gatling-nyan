@@ -10,10 +10,11 @@ Apple Developer Program は契約・支払い済み。この一覧は「アカ�
 - [x] 輸出コンプライアンス（`ITSAppUsesNonExemptEncryption = false`。暗号化は標準の HTTPS だけ）
 - [x] 署名の設定の形（`app/ios/signing.xcconfig`）と書き出しの設定（`app/ios/ExportOptions.plist`）。値は空欄
 - [x] 提出文面の下書き（`app/store/metadata-draft.md`）
+- [x] **プライバシーポリシーのページ**: https://shinshoma02-bot.github.io/gatling-nyan/privacy.html（最終更新 2026年12月9日・運営 ワドメ堂）
+- [x] **サポートのページ**: https://shinshoma02-bot.github.io/gatling-nyan/support.html（問い合わせ info@wadome-do.com）
+  - 2ページは Web版（GitHub Pages）の直下にある。アプリの設定の URL は `app/links.json` に入れてある
 
 ## B. まだ足りない（素材・情報）
-- [ ] **プライバシーポリシーのURL**（必須。今は未定）
-- [ ] **サポートのURL**（必須。今は未定）
 - [ ] **スクリーンショット**（必須）: iPhone の大きいサイズの機種ごと（横向きで撮影）。
       いま `TARGETED_DEVICE_FAMILY = 1,2`（iPhone と iPad）なので、iPad の画面も必要になる。
       → iPad を対象から外すなら iPhone だけで良い（要判断）

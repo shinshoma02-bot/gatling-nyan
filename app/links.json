@@ -1,6 +1,6 @@
 {
-  "_comment": "アプリの設定に出すURL。プライバシーポリシーとサポートのページは別途用意してから入れる（提出前に必須）",
-  "privacyPolicyUrl": null,
-  "supportUrl": null,
+  "_comment": "アプリの設定に出すURL（Web版の GitHub Pages の privacy.html・support.html）",
+  "privacyPolicyUrl": "https://shinshoma02-bot.github.io/gatling-nyan/privacy.html",
+  "supportUrl": "https://shinshoma02-bot.github.io/gatling-nyan/support.html",
   "lineAuthorUrl": "https://store.line.me/stickershop/author/1717696/ja"
 }
