@@ -268,8 +268,8 @@ class Bullet {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.spin);
-    // 絵（差し替え用）が読めていれば、絵で描く
-    if (drawArt(ctx, ART.bullet, 0, 0, this.radius * 2.4, ART_ANCHORS.bullet)) {
+    // 絵（毛糸の玉）が読めていれば、絵で描く（玉の見える大きさが、今の丸と同じになるように 2.2倍）
+    if (drawArt(ctx, ART.bullet, 0, 0, this.radius * 2.2, ART_ANCHORS.bullet)) {
       ctx.restore();
       return;
     }

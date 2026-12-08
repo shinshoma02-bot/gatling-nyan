@@ -135,6 +135,7 @@ class Crow {
     this.alpha = 0;             // 影の濃さ（0〜1）
     this.hidden = true;         // 毛玉が当たらない（影の間・高い所）
     this.wingT = Math.random() * 10;
+    this.frame = 0;             // 羽ばたきのコマ（0: 羽を上げた姿 / 1: 下げた姿）
     this.dazeT = 0;
     this.flash = 0;
     this.squashT = 0;
@@ -164,6 +165,8 @@ class Crow {
     let hit = false;
     this.t += dt;
     this.wingT += dt * 18;
+    // 羽ばたき: 影の間と飛び去る時はコマを進める。急降下と跳ねの間は、羽を上げた姿のまま
+    this.frame = (this.phase === 'shadow' || this.phase === 'fly') ? Math.floor(this.wingT / Math.PI) % 2 : 0;
     this.flash = Math.max(0, this.flash - dt);
     this.squashT = Math.max(0, this.squashT - dt);
     this.featherCd = Math.max(0, this.featherCd - dt);
@@ -239,7 +242,7 @@ class Crow {
     const filter = this.flash > 0 ? ART_FLASH : null;
     const flip = facingRight;
     // 絵（差し替え用）。読めなければ、コード描画のカラス
-    if (!drawArt(ctx, ART.crow, this.x, by, this.radius * 3.2, ART_ANCHORS.crow, { flip, filter })) {
+    if (!drawArt(ctx, ART.crow[this.frame], this.x, by, this.radius * 3.2, ART_ANCHORS.crow, { flip, filter })) {
       const flap = Math.sin(this.wingT) * 0.6;
       ctx.save();
       ctx.translate(this.x, by);

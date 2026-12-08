@@ -20,7 +20,7 @@ const ART = {
     big: [1, 2, 3, 4].map((i) => artImage(`assets/mouse-big-walk-${i}.png`)),
   },
   boss: artImage('assets/boss-vacuum.png'),         // 640×640・真上から見た円盤
-  crow: artImage(CONFIG.art.crow),      // 480×480・カラス（CONFIG.art で指定。影はコード描画のまま）
+  crow: (CONFIG.art.crow || []).map((src) => artImage(src)),  // カラスの羽ばたき2コマ（CONFIG.art で指定。影はコード描画のまま）
   tabi: artImage(CONFIG.art.tabi),      // またたび弾（CONFIG.art で指定）
   bullet: artImage(CONFIG.art.bullet),  // 毛玉の弾（CONFIG.art で指定）
   snack: artImage('assets/item-snack.png'),         // 480×480・光る小魚

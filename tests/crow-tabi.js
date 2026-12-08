@@ -39,8 +39,24 @@ function check(name, ok, detail = '') {
   check('既存の武器の段階の上限は従来どおり（3）', nums.maxMat === 3 && nums.maxOther === 3);
 
   // 絵の差し替え口
-  const art = await page.evaluate(() => ({ crow: !!ART.crow, tabi: !!ART.tabi, bullet: !!ART.bullet, anchors: !!(ART_ANCHORS.crow && ART_ANCHORS.tabi && ART_ANCHORS.bullet) }));
-  check('カラス・またたび弾・毛玉の絵の置き場がある', art.crow && art.tabi && art.bullet && art.anchors, JSON.stringify(art));
+  await page.waitForTimeout(300); // 絵の読み込みを待つ
+  const art = await page.evaluate(() => {
+    const ok = (img) => !!(img && img.complete && img.naturalWidth > 0);
+    return {
+      crowFrames: ART.crow.length === 2 && ART.crow.every(ok),
+      tabi: ok(ART.tabi), bullet: ok(ART.bullet),
+      anchors: !!(ART_ANCHORS.crow && ART_ANCHORS.tabi && ART_ANCHORS.bullet),
+    };
+  });
+  check('カラス（2コマ）・またたび弾・毛玉の絵が読めている', art.crowFrames && art.tabi && art.bullet && art.anchors, JSON.stringify(art));
+  const frames = await page.evaluate(() => {
+    const c = new Crow(0, 0);            // 影の間は羽ばたきのコマが進む
+    const seen = new Set();
+    for (let i = 0; i < 60; i++) { c.update(1 / 60, { x: 9999, y: 9999 }, { bounds: { x0: -1e9, y0: -1e9, x1: 1e9, y1: 1e9 } }); seen.add(c.frame); }
+    c.setPhase('dive'); c.height = 100; c.update(1 / 60, { x: 0, y: 0 }, null); const diveFrame = c.frame;
+    return { shadowFrames: [...seen].sort().join(','), diveFrame };
+  });
+  check('羽ばたきは影の間に2コマ切り替わり、急降下の間は羽を上げた姿', frames.shadowFrames === '0,1' && frames.diveFrame === 0, JSON.stringify(frames));
 
   // ---- 2. カラス: 3分より前は出ず、3分以降に出る（数は少なめ） ----
   await page.evaluate(() => { game.start(); game.enemies.timer = 9999; game.time = 170; game.enemies.update(0.1, game.player, stage, game); });
