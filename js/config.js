@@ -216,7 +216,7 @@ const CONFIG = {
     boss:  { xp: 100, size: 80, glow: 1,    color: '#ffffff' },     // ボスの落とし物（従来どおり 100）
   },
   // 倒した敵が落とすおやつの段階
-  dropTier: { rat: 'fish', fast: 'fish', large: 'big', captain: 'feast', boss: 'boss' },
+  dropTier: { rat: 'fish', fast: 'fish', large: 'big', captain: 'feast', boss: 'boss', crow: 'big' },
   // ちゅーる（大ネズミ隊長がたまに落とす。拾うと体力が回復）
   churu: {
     chance: 0.3,           // 隊長を倒したとき、落とす確率（仮）
@@ -262,8 +262,14 @@ const CONFIG = {
   // サブ武器
   sub: {
     matatabi: {
-      name: 'またたび弾', cd: 4, range: 380, radius: 70, damage: 15,
+      name: 'またたびボム', cd: 4, range: 380, radius: 70, damage: 15,   // 足元で爆発する（従来の効果。名前だけ変更）
       pullRadius: 120, pull: 40, perLvDamage: 0.3,   // Lvごとにダメージ+30%
+    },
+    // またたび弾（新）: 毛玉とは別に一定間隔で発射。一番近い敵へふらふら寄っていき、当たると小ダメージ＋敵が少しの間うっとり止まる
+    tabi: {
+      name: 'またたび弾', cd: 2.5, range: 420, speed: 320, turn: 5, wobble: 1.2,   // 発射の間隔・射程・速さ・曲がる速さ（rad/秒）・ふらふらの大きさ
+      life: 4, radius: 9, damage: 6, stunSec: 1.2,                                // 寿命・当たり判定・ダメージ・うっとりの時間（秒）
+      cdPerLv: 0.85, stunPerLv: 0.3, dmgPerLv: 0.2, maxLv: 5,                     // 段階ごと: 間隔×0.85・止まる時間+30%・ダメージ+20%。最大5段階
     },
     laser: {
       name: 'レーザーポインター', cd: 6, life: 3, lifePerLv: 1, reach: 200, lure: 260,
@@ -271,6 +277,32 @@ const CONFIG = {
     nekojarashi: {
       name: '猫じゃらし旋回', radius: 85, speed: 2.2, size: 22, damage: 8, hitCd: 0.5,
     },
+  },
+
+  // 絵の差し替え口（絵が届いたら、ここにファイル名を入れる。空のままなら今のコード描画）
+  // 例: crow: 'assets/enemy-crow.png'（480×480・中心が絵の中心）
+  art: { bullet: null, crow: null, tabi: null },
+
+  // カラス（上空から来る敵）。まず影だけが地面に出て猫へ寄り、影が近づくと急降下して当たる。
+  // 降下の後は少し地面で跳ね、そのあと飛び去る（倒さなくても消える。その時は数えない・おやつも落とさない）
+  crow: {
+    name: 'カラス', hp: 60, radius: 20,
+    startSec: 180,         // 出始める時刻（3分から）
+    spawnEverySec: 14,     // 出す間隔（秒）
+    maxAlive: 2,           // 同時に出ている数の上限（少なめ）
+    shadowSpeed: 120,      // 影が猫へ寄る速さ（px/秒）
+    diveDistance: 60,      // 影がこの距離まで寄ると急降下に入る（降下の間も、影は猫の上へ寄り続ける）
+    diveHeight: 280,       // 急降下を始める高さ（絵を地面から上げる量・px）
+    diveSec: 0.5,          // 急降下にかかる時間（秒）
+    contactDamage: 15,     // 降下で当たったときのダメージ（仮）
+    hops: 2,               // 着地して跳ねる回数
+    hopSec: 0.35,          // 1回の跳ねる時間（秒）
+    hopHeight: 26,         // 跳ねる高さ（px）
+    hopDist: 30,           // 1回の跳ねで進む距離（px）
+    flySpeed: 260,         // 飛び去る速さ（px/秒）
+    flySec: 2.5,           // 飛び去るまでの時間（秒。その前に部屋の外へ出れば消える）
+    flyHeight: 220,        // 飛び去るときの高さ（px）
+    hittableHeight: 60,    // この高さより低いときだけ、毛玉が当たる（影の間と高い所は当たらない）
   },
 
   // 体力0のとき・クリア時のスコア計算（仮）

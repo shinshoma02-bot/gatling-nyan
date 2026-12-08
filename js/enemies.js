@@ -19,6 +19,7 @@ class Rat {
     this.ky = 0;
     this.stopT = 0;          // ヒットストップ（凍結）の残り時間
     this.featherCd = 0;      // 猫じゃらしに触れた後の待ち時間
+    this.dazeT = 0;          // またたび弾で「うっとり」止まっている残り秒数（動かない・攻撃しない）
     this.dead = false;
   }
 
@@ -94,8 +95,183 @@ class Rat {
         ctx.fill();
       }
     });
+    if (this.dazeT > 0) drawDaze(ctx, this.x, this.y - this.radius * 2.4, this.dazeT);
   }
 
+}
+
+// うっとり（止まっている敵の上で、星が回る）
+function drawDaze(ctx, x, y, t) {
+  ctx.save();
+  ctx.fillStyle = '#ffe27a';
+  for (let i = 0; i < 3; i++) {
+    const a = t * 4 + (i * Math.PI * 2) / 3;
+    ctx.beginPath();
+    ctx.arc(x + Math.cos(a) * 10, y + Math.sin(a) * 3, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// カラス: 上空から来る敵。影だけが地面に出て猫へ寄り、近づくと急降下して当たる。
+// 降下の後は地面で少し跳ね、そのあと飛び去る（倒さなければ消える）
+// phase: shadow（影だけ）→ dive（急降下）→ bounce（跳ねる）→ fly（飛び去る）
+// x, y は地面（影）の位置。height は絵を地面から上げる高さ
+class Crow {
+  constructor(x, y) {
+    const C = CONFIG.crow;
+    this.kind = 'crow';
+    this.x = x;
+    this.y = y;
+    this.radius = C.radius;
+    this.hp = C.hp;
+    this.maxHp = C.hp;
+    this.phase = 'shadow';
+    this.t = 0;                 // 今の段階の経過時間
+    this.height = C.diveHeight;
+    this.hops = 0;
+    this.hopAng = Math.random() * Math.PI * 2;
+    this.flyAng = Math.random() * Math.PI * 2;
+    this.alpha = 0;             // 影の濃さ（0〜1）
+    this.hidden = true;         // 毛玉が当たらない（影の間・高い所）
+    this.wingT = Math.random() * 10;
+    this.dazeT = 0;
+    this.flash = 0;
+    this.squashT = 0;
+    this.stopT = 0;
+    this.featherCd = 0;
+    this.dead = false;
+    this.escaped = false;       // 飛び去った（倒していない。数えない・おやつを落とさない）
+  }
+
+  setPhase(p) {
+    this.phase = p;
+    this.t = 0;
+  }
+
+  takeDamage(amount) {
+    if (this.dead) return;
+    this.hp -= amount;
+    this.flash = CONFIG.feedback.small.enemyFlashSec;
+    this.squashT = CONFIG.feedback.small.squashSec;
+    Feedback.hit(this.x, this.y - 26, amount);
+    if (this.hp <= 0) this.dead = true;
+  }
+
+  // 戻り値: 急降下で当たったら true（ダメージは呼ぶ側が入れる）
+  update(dt, player, stage) {
+    const C = CONFIG.crow;
+    let hit = false;
+    this.t += dt;
+    this.wingT += dt * 18;
+    this.flash = Math.max(0, this.flash - dt);
+    this.squashT = Math.max(0, this.squashT - dt);
+    this.featherCd = Math.max(0, this.featherCd - dt);
+    this.dazeT = Math.max(0, this.dazeT - dt);
+
+    if (this.phase === 'shadow') {
+      // 影だけが、猫の位置へ寄ってくる
+      const dx = player.x - this.x;
+      const dy = player.y - this.y;
+      const d = Math.hypot(dx, dy) || 1;
+      this.x += (dx / d) * C.shadowSpeed * dt;
+      this.y += (dy / d) * C.shadowSpeed * dt;
+      this.alpha = Math.min(1, this.t / 0.6);
+      if (Math.hypot(player.x - this.x, player.y - this.y) <= C.diveDistance) this.setPhase('dive');
+    } else if (this.phase === 'dive') {
+      // 影の上へ急降下（だんだん速く落ちる）。影も猫の上へ寄り続ける。着地の瞬間に猫が下にいれば当たる
+      const k = Math.min(1, this.t / C.diveSec);
+      this.height = C.diveHeight * (1 - k * k);
+      const dx = player.x - this.x;
+      const dy = player.y - this.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const step = Math.min(d, C.shadowSpeed * 2 * dt);
+      this.x += (dx / d) * step;
+      this.y += (dy / d) * step;
+      if (k >= 1) {
+        this.height = 0;
+        hit = Math.hypot(player.x - this.x, player.y - this.y) < this.radius + player.radius;
+        this.setPhase('bounce');
+      }
+    } else if (this.phase === 'bounce') {
+      // 地面で少し跳ねる（跳ねるたびに、少し位置がずれる）
+      const k = Math.min(1, this.t / C.hopSec);
+      this.height = C.hopHeight * Math.sin(Math.PI * k);
+      if (this.t >= C.hopSec) {
+        this.hops += 1;
+        this.height = 0;
+        this.x += Math.cos(this.hopAng) * C.hopDist;
+        this.y += Math.sin(this.hopAng) * C.hopDist;
+        this.hopAng = Math.random() * Math.PI * 2;
+        this.setPhase(this.hops >= C.hops ? 'fly' : 'bounce');
+      }
+    } else if (this.phase === 'fly') {
+      // 飛び去る: 高く上がりながら、決めた向きへ。影は薄くなる
+      this.height = Math.min(C.flyHeight, C.flyHeight * (this.t / 0.6));
+      this.x += Math.cos(this.flyAng) * C.flySpeed * dt;
+      this.y += Math.sin(this.flyAng) * C.flySpeed * dt;
+      this.alpha = Math.max(0, 1 - this.t / C.flySec);
+      const b = stage.bounds;
+      const outside = this.x < b.x0 - 80 || this.x > b.x1 + 80 || this.y < b.y0 - 80 || this.y > b.y1 + 80;
+      if (this.t >= C.flySec || outside) {
+        this.dead = true;
+        this.escaped = true;
+      }
+    }
+    // 毛玉が当たるのは、影の間と高い所以外
+    this.hidden = this.phase === 'shadow' || this.height > C.hittableHeight;
+    return hit;
+  }
+
+  draw(ctx, player) {
+    const C = CONFIG.crow;
+    const lift = Math.min(1, this.height / C.diveHeight);
+    // 影（地面）: 絵が高いほど小さく薄い。影はコード描画
+    if (this.alpha > 0) {
+      const rx = this.radius * (1.4 - 0.6 * lift);
+      ctx.fillStyle = `rgba(0,0,0,${(0.4 * this.alpha).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(this.x, this.y, rx, rx * 0.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const by = this.y - this.height;
+    const facingRight = player.x > this.x;
+    const filter = this.flash > 0 ? ART_FLASH : null;
+    const flip = facingRight;
+    // 絵（差し替え用）。読めなければ、コード描画のカラス
+    if (!drawArt(ctx, ART.crow, this.x, by, this.radius * 3.2, ART_ANCHORS.crow, { flip, filter })) {
+      const flap = Math.sin(this.wingT) * 0.6;
+      ctx.save();
+      ctx.translate(this.x, by);
+      ctx.scale(flip ? -1 : 1, 1);
+      ctx.fillStyle = this.flash > 0 ? '#ffffff' : '#2b2b38';
+      // 羽（上下にパタパタ）
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.rotate(side * (0.2 + flap));
+        ctx.beginPath();
+        ctx.ellipse(side * this.radius * 0.6, -this.radius * 0.3, this.radius * 0.9, this.radius * 0.35, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      // 体と頭
+      ctx.beginPath();
+      ctx.ellipse(0, 0, this.radius * 0.9, this.radius * 0.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffd34e';
+      ctx.beginPath();
+      ctx.moveTo(this.radius * 0.8, -this.radius * 0.1);
+      ctx.lineTo(this.radius * 1.2, 0);
+      ctx.lineTo(this.radius * 0.8, this.radius * 0.15);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(this.radius * 0.45, -this.radius * 0.2, this.radius * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    if (this.dazeT > 0) drawDaze(ctx, this.x, by - this.radius * 1.6, this.dazeT);
+  }
 }
 
 // ロボット掃除機（ボス）: 近づく → 直進突撃 → 休み を繰り返す。近くのプレイヤーを吸い込む
@@ -319,6 +495,7 @@ class EnemyManager {
     this.kills = 0;
     this.captainDone = [];  // 出した隊長の時刻（同じ時刻に2回出さないため）
     this.bossSpawned = false;
+    this.crowTimer = null;  // カラスの次の出現まで（3分になってから動き出す）
     this.dying = [];        // 倒れた敵（膨らんで消える途中）{ x, y, kind, radius, flip, t }
     this.log = [];          // 出現の記録（テスト用）
   }
@@ -361,9 +538,9 @@ class EnemyManager {
     const s = CONFIG.spawn;
     const p = kind === 'boss'
       ? this.placeNear(player, stage, 500, 600, CONFIG.enemies.boss.radius)
-      : this.placeNear(player, stage, s.minDist, s.maxDist, CONFIG.enemies[kind].radius);
+      : this.placeNear(player, stage, s.minDist, s.maxDist, kind === 'crow' ? CONFIG.crow.radius : CONFIG.enemies[kind].radius);
     if (!p) return;
-    const e = kind === 'boss' ? new Boss(p.x, p.y) : new Rat(p.x, p.y, kind);
+    const e = kind === 'boss' ? new Boss(p.x, p.y) : kind === 'crow' ? new Crow(p.x, p.y) : new Rat(p.x, p.y, kind);
     // エンドレスでは、雑魚の体力が少しずつ上がる（素の数値は変えない。ボスは対象外）
     if (kind !== 'boss' && game.endless) {
       const m = endlessHpMul();
@@ -391,6 +568,16 @@ class EnemyManager {
         this.spawn('captain', player, stage, t);
       }
     }
+    // カラス: 3分から、一定の間隔で1羽ずつ（同時に出る数は少なめ）
+    const C = CONFIG.crow;
+    if (t >= C.startSec) {
+      if (this.crowTimer === null) this.crowTimer = 1;
+      this.crowTimer -= dt;
+      if (this.crowTimer <= 0) {
+        this.crowTimer = C.spawnEverySec;
+        if (this.list.filter((e) => e.kind === 'crow').length < C.maxAlive) this.spawn('crow', player, stage, t);
+      }
+    }
     if (!this.bossSpawned && t >= s.bossAt) {
       this.bossSpawned = true;
       this.spawn('boss', player, stage, t);
@@ -400,6 +587,13 @@ class EnemyManager {
       if (e.dead) continue;
       // ヒットストップ中は、動きも攻撃も止める（時間だけ減る）
       if (e.stopT > 0) { e.stopT -= dt; continue; }
+      // またたび弾でうっとり止まっている間は、動きも攻撃もしない
+      if (e.dazeT > 0) { e.dazeT = Math.max(0, e.dazeT - dt); continue; }
+      // カラス: 影→急降下→跳ねる→飛び去る（急降下の着地で当たれば、ダメージ）
+      if (e.kind === 'crow') {
+        if (e.update(dt, player, stage)) player.hp -= CONFIG.crow.contactDamage;
+        continue;
+      }
       if (e.kind === 'boss') {
         e.lastGoalX = player.x;
         e.lastGoalY = player.y;
@@ -427,6 +621,7 @@ class EnemyManager {
     const alive = [];
     for (const e of this.list) {
       if (!e.dead) { alive.push(e); continue; }
+      if (e.escaped) continue;   // 飛び去った敵は、倒していない（数えない・おやつも落とさない）
       this.kills += 1;
       game.dropSnack(e);
       this.dying.push({ x: e.x, y: e.y, kind: e.kind, radius: e.radius, flip: player.x > e.x, t: 0 });
@@ -447,7 +642,7 @@ class EnemyManager {
     let best = null;
     let bestD = range;
     for (const e of this.list) {
-      if (e.dead) continue;
+      if (e.dead || e.hidden) continue;
       const d = Math.hypot(e.x - x, e.y - y);
       if (d <= bestD) {
         bestD = d;

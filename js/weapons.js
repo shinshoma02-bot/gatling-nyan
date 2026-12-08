@@ -31,7 +31,7 @@ function aimAssistAngle(origin, manualAim, enemies) {
   let best = null;
   let bestD = Infinity;
   for (const e of enemies) {
-    if (e.dead) continue;
+    if (e.dead || e.hidden) continue;
     const dx = e.x - origin.x;
     const dy = e.y - origin.y;
     const d = Math.hypot(dx, dy);
@@ -206,7 +206,7 @@ class Bullet {
     if (this.insideObstacle(stage)) { this.dead = true; return; }
 
     for (const e of enemies.list) {
-      if (e.dead || this.hit.has(e)) continue;
+      if (e.dead || e.hidden || this.hit.has(e)) continue;
       const d = Math.hypot(e.x - this.x, e.y - this.y);
       if (d < e.radius + this.radius) {
         this.hit.add(e);
@@ -234,7 +234,7 @@ class Bullet {
     let best = null;
     let bestD = this.chainRange;
     for (const e of enemies.list) {
-      if (e.dead || e === from || this.hit.has(e)) continue;
+      if (e.dead || e.hidden || e === from || this.hit.has(e)) continue;
       const d = Math.hypot(e.x - from.x, e.y - from.y);
       if (d <= bestD) { bestD = d; best = e; }
     }
@@ -268,6 +268,11 @@ class Bullet {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.spin);
+    // 絵（差し替え用）が読めていれば、絵で描く
+    if (drawArt(ctx, ART.bullet, 0, 0, this.radius * 2.4, ART_ANCHORS.bullet)) {
+      ctx.restore();
+      return;
+    }
     // 毛玉（毛糸のまり）: 茶色の丸に毛の筋
     ctx.fillStyle = col;
     ctx.beginPath();
@@ -286,8 +291,99 @@ class Bullet {
 
 // サブ武器の管理（最大2つ）。またたび弾・レーザーポインター・猫じゃらし旋回
 // subs: [{ type: 'matatabi'|'laser'|'nekojarashi', lv }]
+// サブ武器の段階の上限（またたび弾は5段階。他は従来の上限）
+function subMaxLv(type) {
+  return type === 'tabi' ? CONFIG.sub.tabi.maxLv : CONFIG.upgrades.subLvMax;
+}
+
+// またたび弾（新）: 一番近い敵へふらふら寄っていく。当たると小ダメージ＋敵がうっとり止まる
+class TabiBullet {
+  constructor(x, y, target, lv) {
+    const S = CONFIG.sub.tabi;
+    this.x = x;
+    this.y = y;
+    this.target = target;
+    this.ang = Math.atan2(target.y - y, target.x - x);   // 最初は敵の方へ向けて撃つ
+    this.age = Math.random() * 10;                       // ふらふらの位相（見た目と動きに使う）
+    this.radius = S.radius;
+    this.damage = S.damage * (1 + S.dmgPerLv * (lv - 1));
+    this.stunSec = S.stunSec * (1 + S.stunPerLv * (lv - 1));
+    this.life = S.life;
+    this.trail = [];
+    this.dead = false;
+  }
+
+  update(dt, enemies) {
+    const S = CONFIG.sub.tabi;
+    this.age += dt;
+    this.life -= dt;
+    if (this.life <= 0) { this.dead = true; return; }
+    // target が消えたら、今いる場所の近くで次の敵を探す
+    if (!this.target || this.target.dead || this.target.hidden) {
+      this.target = enemies.nearest(this.x, this.y, S.range * 1.5);
+    }
+    // 敵の方へ、少しずつ向きを変える。ふらふら（左右に揺れる）
+    if (this.target) {
+      const want = Math.atan2(this.target.y - this.y, this.target.x - this.x);
+      const diff = wrapAngle(want - this.ang);
+      const maxTurn = S.turn * dt;
+      this.ang += Math.max(-maxTurn, Math.min(maxTurn, diff));
+    }
+    this.ang += Math.sin(this.age * 9) * S.wobble * dt;
+    this.trail.push({ x: this.x, y: this.y });
+    if (this.trail.length > 6) this.trail.shift();
+    this.x += Math.cos(this.ang) * S.speed * dt;
+    this.y += Math.sin(this.ang) * S.speed * dt;
+    // 当たり判定: 通った敵に当たる（影の間・高い所のカラスは除く）
+    for (const e of enemies.list) {
+      if (e.dead || e.hidden) continue;
+      if (Math.hypot(e.x - this.x, e.y - this.y) < e.radius + this.radius) {
+        e.takeDamage(this.damage);
+        // うっとり: 動きも攻撃も止まる（大ネズミ隊長・ボスは、ふらつかない＝対象外）
+        if (e.kind !== 'boss' && e.kind !== 'captain') e.dazeT = Math.max(e.dazeT, this.stunSec);
+        this.dead = true;
+        return;
+      }
+    }
+  }
+
+  draw(ctx) {
+    // 絵（差し替え用）が読めていれば、絵で描く
+    if (ART.tabi && ART.tabi.complete && ART.tabi.naturalWidth) {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(this.ang);
+      drawArt(ctx, ART.tabi, 0, 0, this.radius * 3, ART_ANCHORS.tabi);
+      ctx.restore();
+      return;
+    }
+    // コード描画: 緑の玉（またたびの葉の色）と、ふらふらの残像
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 1; i < this.trail.length; i++) {
+      ctx.strokeStyle = `rgba(140,220,90,${0.08 + 0.12 * (i / this.trail.length)})`;
+      ctx.lineWidth = this.radius;
+      ctx.beginPath();
+      ctx.moveTo(this.trail[i - 1].x, this.trail[i - 1].y);
+      ctx.lineTo(this.trail[i].x, this.trail[i].y);
+      ctx.stroke();
+    }
+    ctx.translate(this.x, this.y);
+    ctx.fillStyle = '#7ed957';
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e9ffd1';
+    ctx.beginPath();
+    ctx.arc(-this.radius * 0.3, -this.radius * 0.3, this.radius * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 class SubWeapons {
   constructor() {
+    this.tabis = [];         // 飛んでいるまたたび弾
     this.list = [];          // 持っているサブ武器
     this.timers = {};        // 種類ごとの次の発動までの秒数
     this.decoys = [];        // レーザーポインターのおとり { x, y, life }
@@ -303,7 +399,7 @@ class SubWeapons {
   add(type) {
     const have = this.get(type);
     if (have) {
-      have.lv = Math.min(have.lv + 1, CONFIG.upgrades.subLvMax);
+      have.lv = Math.min(have.lv + 1, subMaxLv(type));
     } else {
       this.list.push({ type, lv: 1 });
       this.timers[type] = 0.5; // 取った直後は少し待ってから発動
@@ -312,7 +408,7 @@ class SubWeapons {
 
   canAdd(type) {
     const have = this.get(type);
-    if (have) return have.lv < CONFIG.upgrades.subLvMax;
+    if (have) return have.lv < subMaxLv(type);
     return this.list.length < CONFIG.upgrades.subMax;
   }
 
@@ -347,8 +443,19 @@ class SubWeapons {
         }
       } else if (s.type === 'nekojarashi') {
         this.nekojarashi(s.lv, player, enemies);
+      } else if (s.type === 'tabi') {
+        // またたび弾: 一定間隔で、一番近い敵へ向けて発射（段階ごとに間隔が短くなる）
+        this.timers.tabi -= dt;
+        if (this.timers.tabi <= 0) {
+          const S = CONFIG.sub.tabi;
+          this.timers.tabi = S.cd * Math.pow(S.cdPerLv, s.lv - 1);
+          const t = enemies.nearest(player.x, player.y, S.range);
+          if (t) this.tabis.push(new TabiBullet(player.x, player.y, t, s.lv));
+        }
       }
     }
+    for (const b of this.tabis) b.update(dt, enemies);
+    this.tabis = this.tabis.filter((b) => !b.dead);
   }
 
   // またたび弾: 最寄りの敵の足元で小爆発。範囲の敵を中心へ引き寄せる
@@ -358,7 +465,7 @@ class SubWeapons {
     if (!t) return;
     const dmg = S.damage * (1 + S.perLvDamage * (lv - 1));
     for (const e of enemies.list) {
-      if (e.dead) continue;
+      if (e.dead || e.hidden) continue;
       const d = Math.hypot(e.x - t.x, e.y - t.y);
       if (d < S.radius + e.radius) e.takeDamage(dmg);
       else if (d < S.pullRadius) {
@@ -384,7 +491,7 @@ class SubWeapons {
     const S = CONFIG.sub.nekojarashi;
     for (const f of this.feathers(lv, player)) {
       for (const e of enemies.list) {
-        if (e.dead) continue;
+        if (e.dead || e.hidden) continue;
         if ((e.featherCd || 0) > 0) continue;
         if (Math.hypot(e.x - f.x, e.y - f.y) < S.size + e.radius) {
           e.takeDamage(S.damage);
@@ -405,6 +512,7 @@ class SubWeapons {
   }
 
   draw(ctx, player) {
+    for (const b of this.tabis) b.draw(ctx);
     // おとり（レーザーの点）
     for (const d of this.decoys) {
       const blink = 0.6 + 0.4 * Math.sin(d.life * 20);

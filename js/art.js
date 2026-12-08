@@ -2,7 +2,7 @@
 // 絵は「絵の中の anchor の点」を、ゲーム上の位置 (x, y) に合わせて描く
 function artImage(src) {
   const img = new Image();
-  img.src = src;
+  if (src) img.src = src;   // 空（null）なら読まない（その絵はコード描画のまま。404 のエラーも出ない）
   return img;
 }
 
@@ -20,6 +20,9 @@ const ART = {
     big: [1, 2, 3, 4].map((i) => artImage(`assets/mouse-big-walk-${i}.png`)),
   },
   boss: artImage('assets/boss-vacuum.png'),         // 640×640・真上から見た円盤
+  crow: artImage(CONFIG.art.crow),      // 480×480・カラス（CONFIG.art で指定。影はコード描画のまま）
+  tabi: artImage(CONFIG.art.tabi),      // またたび弾（CONFIG.art で指定）
+  bullet: artImage(CONFIG.art.bullet),  // 毛玉の弾（CONFIG.art で指定）
   snack: artImage('assets/item-snack.png'),         // 480×480・光る小魚
   stage: artImage('assets/stage-living-night.png'), // 1920×1080・真上から見た部屋
 };
@@ -34,6 +37,9 @@ const ART_ANCHORS = {
   },
   boss: { x: 320, y: 320 },
   snack: { x: 240, y: 240 },
+  crow: { x: 240, y: 240 },
+  tabi: { x: 120, y: 120 },
+  bullet: { x: 120, y: 120 },
 };
 
 // 絵を描く。size は絵の一辺（ワールド単位）。opt.flip で左右反転、opt.filter で色を変える（flash・tint）

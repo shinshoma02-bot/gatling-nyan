@@ -29,7 +29,7 @@ function upgradeCandidates(game) {
   }
 
   // サブ武器（最大2つ。持っているものはレベルアップ）
-  for (const type of ['matatabi', 'laser', 'nekojarashi']) {
+  for (const type of ['matatabi', 'tabi', 'laser', 'nekojarashi']) {
     const cfg = CONFIG.sub[type];
     const have = game.subs.get(type);
     list.push({
@@ -93,7 +93,8 @@ const UPGRADE_LOOK = {
   static: { accent: '#ffe27a' },      // 静電気＝稲妻（黄）
   giant: { accent: '#ffb07a' },       // 巨大毛玉＝大きい毛玉（橙）
   long: { accent: '#fff1d6' },        // 長毛＝毛の長い毛玉（クリーム）
-  sub_matatabi: { accent: '#7ed957' },   // またたび＝葉（緑）
+  sub_matatabi: { accent: '#7ed957' },   // またたびボム＝葉（緑）
+  sub_tabi: { accent: '#b8f08a' },       // またたび弾＝緑の玉（明るい緑）
   sub_laser: { accent: '#ff5d5d' },      // レーザー＝赤い点（赤）
   sub_nekojarashi: { accent: '#ffcf6b' }, // 猫じゃらし＝羽（橙）
 };
@@ -104,7 +105,7 @@ function upgradeLevel(game, c) {
   if (c.id.startsWith('sub_')) {
     const have = game.subs.get(c.id.slice(4));
     const lv = have ? have.lv : 0;
-    return { lv, max: CONFIG.upgrades.subLvMax, text: lv === 0 ? 'はじめて持つ' : `Lv ${lv} → ${lv + 1}` };
+    return { lv, max: subMaxLv(c.id.slice(4)), text: lv === 0 ? 'はじめて持つ' : `Lv ${lv} → ${lv + 1}` };
   }
   if (c.id === RARE_ID) return { lv: 0, max: 1, text: 'その場で回復（レア）' };
   if (['static', 'giant', 'long'].includes(c.id)) return { lv: 0, max: 1, text: 'はじめて取る（1回だけ）' };
@@ -207,6 +208,21 @@ function drawUpgradeIcon(ctx, id, cx, cy, s) {
     ctx.lineTo(cx + s * 0.02, cy - s * 0.1);
     ctx.closePath();
     ctx.fill();
+  } else if (id === 'sub_tabi') {
+    // またたび弾: 緑の玉と、白い光
+    ctx.fillStyle = '#8fdc5a';
+    ctx.beginPath();
+    ctx.arc(cx, cy, s * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f1ffe0';
+    ctx.beginPath();
+    ctx.arc(cx - s * 0.14, cy - s * 0.14, s * 0.14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#8fdc5a';
+    ctx.lineWidth = s * 0.12;
+    ctx.beginPath();
+    ctx.arc(cx, cy, s * 0.78, Math.PI * 1.1, Math.PI * 1.7);
+    ctx.stroke();
   } else if (id === 'sub_matatabi') {
     // またたび（葉）
     ctx.fillStyle = '#7ed957';
