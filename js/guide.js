@@ -9,6 +9,10 @@ const GUIDE_CATS = [
   { id: 'perm', name: '永続強化' },
 ];
 
+// ガイドの絵の時計（秒）。絵は毎フレーム描き直すので、動きはこの時計で決める（震えないように、ゆっくり）
+let guideNow = 0;
+const GUIDE_ANIM_RATE = 0.25;   // 本編の速さに対する割合（歩き・羽ばたき・ふわふわ）
+
 // 絵の縮尺を決める: 中心に置いて、だいたい size（px）に収まるように
 function guideScale(radius, size) {
   return Math.min(1.6, Math.max(0.3, size / (2 * radius)));
@@ -21,6 +25,10 @@ function guideEnemyIcon(ctx, cx, cy, kind) {
   else if (kind === 'boss') e = new Boss(0, 0);
   else e = new Rat(0, 0, kind);
   const k = guideScale(e.radius, 52);
+  // 動きは、ガイドの時計で決める（生成のたびにランダムな初期値になると、震えて見えるため）
+  e.walkT = guideNow * GUIDE_ANIM_RATE;
+  if ('wingT' in e) e.wingT = guideNow * 18 * GUIDE_ANIM_RATE;
+  if ('clock' in e) e.clock = guideNow;
   ctx.save();
   ctx.translate(cx, cy);
   ctx.scale(k, k);
@@ -34,6 +42,7 @@ function guideEnemyIcon(ctx, cx, cy, kind) {
 // おやつの絵: 今のゲームの、おやつ（段階ごとの大きさ・光）とちゅーる
 function guideSnackIcon(ctx, cx, cy, tier) {
   const s = new Snack(0, 0, 0, { tier });
+  s.bob = guideNow * 6 * GUIDE_ANIM_RATE;   // ふわふわ（ゆっくり）
   const k = Math.min(1.2, 40 / CONFIG.snackTier[tier].size);
   ctx.save();
   ctx.translate(cx, cy);
@@ -46,6 +55,7 @@ function guideSnackIcon(ctx, cx, cy, tier) {
 
 function guideChuruIcon(ctx, cx, cy) {
   const c = new Churu(0, 0);
+  c.bob = guideNow * 6 * GUIDE_ANIM_RATE;
   ctx.save();
   ctx.translate(cx, cy);
   c.x = 0;
@@ -54,30 +64,402 @@ function guideChuruIcon(ctx, cx, cy) {
   ctx.restore();
 }
 
-// 強化・サブ武器・永続強化の絵: 色の丸に一文字（素材が無いものは、この丸で表す）
-function guideBadge(ctx, cx, cy, color, glyph) {
+// ---- 絵のアイコン（強化・サブ武器・永続強化）----
+// 中身が絵で伝わるように描く。円の土台はパステルの放射グラデーション、輪郭は濃い紫茶色（本編の絵と同じ線の雰囲気）
+// 図は中心（0,0）を基準に、だいたい ±16 の中に描く
+const GUIDE_LINE = '#3a2f4a';
+
+// 円の土台（白い縁つき）
+function guideTile(ctx, cx, cy, c1, c2) {
   ctx.save();
-  ctx.fillStyle = color;
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  ctx.lineWidth = 2;
+  const g = ctx.createRadialGradient(cx - 6, cy - 8, 2, cx, cy, 26);
+  g.addColorStop(0, c1);
+  g.addColorStop(1, c2);
+  ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 25, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.lineWidth = 2;
   ctx.stroke();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = `${FONT_HEAD} 18px ${FONT_STACK}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(glyph, cx, cy + 1);
   ctx.restore();
 }
 
-// 毛玉・またたび弾の絵: 素材があれば絵で、無ければ丸で
-function guideArtIcon(ctx, cx, cy, img, fallbackColor, glyph) {
-  if (img && img.complete && img.naturalWidth) {
-    drawArt(ctx, img, cx, cy, 52, ART_ANCHORS.tabi);
-  } else {
-    guideBadge(ctx, cx, cy, fallbackColor, glyph);
+// 図形を、中心（cx,cy）に置いて描く（図の中は 0,0 基準で書ける）
+function guideDraw(ctx, cx, cy, fn) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  fn(ctx);
+  ctx.restore();
+}
+
+// キラキラ（四つ角の星）
+function guideSparkle(g, x, y, r) {
+  g.fillStyle = '#ffffff';
+  g.strokeStyle = 'rgba(120,90,160,0.6)';
+  g.lineWidth = 1;
+  g.beginPath();
+  g.moveTo(x, y - r);
+  g.quadraticCurveTo(x, y, x + r, y);
+  g.quadraticCurveTo(x, y, x, y + r);
+  g.quadraticCurveTo(x, y, x - r, y);
+  g.quadraticCurveTo(x, y, x, y - r);
+  g.closePath();
+  g.fill();
+  g.stroke();
+}
+
+// 連射: 回る砲身の束（ガトリング）と、速さの線
+function guideIconRate(ctx, cx, cy) {
+  guideTile(ctx, cx, cy, '#fff3e4', '#ffb982');
+  guideDraw(ctx, cx, cy, (g) => {
+    g.strokeStyle = '#b5673a';
+    g.lineWidth = 1.6;
+    g.lineCap = 'round';
+    for (const y of [-7, 0, 7]) {
+      g.beginPath();
+      g.moveTo(-22, y);
+      g.lineTo(-16, y);
+      g.stroke();
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const x = Math.cos(a) * 8.5;
+      const y = Math.sin(a) * 8.5;
+      g.fillStyle = '#6d6a86';
+      g.strokeStyle = GUIDE_LINE;
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.arc(x, y, 3.8, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#eeeaf8';
+      g.beginPath();
+      g.arc(x - 1.2, y - 1.2, 1.2, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = '#cfc9e3';
+    g.strokeStyle = GUIDE_LINE;
+    g.beginPath();
+    g.arc(0, 0, 4.5, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+  });
+}
+
+// 冷却: 氷のブロック（光の反射つき）と、雪の星
+function guideIconCool(ctx, cx, cy) {
+  guideTile(ctx, cx, cy, '#eaf8ff', '#9ad7f4');
+  guideDraw(ctx, cx, cy, (g) => {
+    const grd = g.createLinearGradient(-9, -9, 9, 9);
+    grd.addColorStop(0, '#ffffff');
+    grd.addColorStop(1, '#8fd0f2');
+    g.fillStyle = grd;
+    g.strokeStyle = '#2f6f98';
+    g.lineWidth = 1.5;
+    roundRectPath(g, -9, -8, 18, 18, 4);
+    g.fill();
+    g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,0.95)';
+    g.lineWidth = 2;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(-5, -4);
+    g.lineTo(-5, 1);
+    g.stroke();
+    guideSparkle(g, 13, -11, 4);
+    guideSparkle(g, -15, 12, 2.6);
+  });
+}
+
+// 肉球ブーツ: ブーツ（靴）に肉球の跡。移動の速さの線つき
+function guideIconBoots(ctx, cx, cy) {
+  guideTile(ctx, cx, cy, '#f0fbe8', '#a3e096');
+  guideDraw(ctx, cx, cy, (g) => {
+    g.beginPath();
+    g.moveTo(-8, -15);
+    g.lineTo(3, -15);
+    g.quadraticCurveTo(4, -15, 4, -13);
+    g.lineTo(4, 1);
+    g.lineTo(13, 5);
+    g.quadraticCurveTo(16, 6, 16, 10);
+    g.quadraticCurveTo(16, 13, 13, 13);
+    g.lineTo(-9, 13);
+    g.quadraticCurveTo(-12, 13, -12, 10);
+    g.lineTo(-12, -11);
+    g.quadraticCurveTo(-12, -15, -8, -15);
+    g.closePath();
+    const grd = g.createLinearGradient(-12, -15, 8, 13);
+    grd.addColorStop(0, '#dbf8d0');
+    grd.addColorStop(1, '#6cc45b');
+    g.fillStyle = grd;
+    g.strokeStyle = GUIDE_LINE;
+    g.lineWidth = 1.5;
+    g.fill();
+    g.stroke();
+    // 肉球（シャフトの所）
+    g.fillStyle = '#ff9fb6';
+    g.beginPath();
+    g.ellipse(-4, -3, 3.4, 2.8, 0, 0, Math.PI * 2);
+    g.fill();
+    for (const [x, y] of [[-8, -8], [-5, -10], [-1, -10], [2, -7]]) {
+      g.beginPath();
+      g.arc(x, y, 1.6, 0, Math.PI * 2);
+      g.fill();
+    }
+    // 速さの線
+    g.strokeStyle = '#4f9a3f';
+    g.lineWidth = 1.6;
+    g.lineCap = 'round';
+    for (const y of [-2, 3, 8]) {
+      g.beginPath();
+      g.moveTo(-20, y);
+      g.lineTo(-16, y);
+      g.stroke();
+    }
+  });
+}
+
+// 毛玉（大きさ）: 毛玉の絵（素材）
+function guideIconYarn(ctx, cx, cy) {
+  guideTile(ctx, cx, cy, '#fff0f5', '#ffb8cc');
+  if (!drawArt(ctx, ART.bullet, cx, cy, 44, { x: 120, y: 120 })) {
+    ctx.fillStyle = '#e88aa6';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// 巨大な毛玉: 毛玉の絵を大きく、キラキラつき
+function guideIconGiant(ctx, cx, cy) {
+  guideTile(ctx, cx, cy, '#ffe7d9', '#ff9e75');
+  if (!drawArt(ctx, ART.bullet, cx - 2, cy + 2, 56, { x: 120, y: 120 })) {
+    ctx.fillStyle = '#ff9e75';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  guideDraw(ctx, cx, cy, (g) => {
+    guideSparkle(g, 15, -14, 4.5);
+    guideSparkle(g, -17, -9, 2.8);
+  });
+}
+
+// おやつポイント・拾う範囲（磁石）: U字の磁石（赤と青の先）と、拾われるおやつの粒
+function guideIconMagnet(ctx, cx, cy) {
+  guideTile(ctx, cx, cy, '#f8eeff', '#c9a0ee');
+  guideDraw(ctx, cx, cy, (g) => {
+    g.lineCap = 'butt';
+    g.lineWidth = 7;
+    g.strokeStyle = '#8f96a8';
+    g.beginPath();
+    g.arc(0, -2, 9, 0, Math.PI);
+    g.stroke();
+    g.strokeStyle = '#e5484d';
+    g.beginPath();
+    g.arc(0, -2, 9, Math.PI * 0.72, Math.PI);
+    g.stroke();
+    g.strokeStyle = '#4a7fe0';
+    g.beginPath();
+    g.arc(0, -2, 9, 0, Math.PI * 0.28);
+    g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,0.7)';
+    g.lineWidth = 1.8;
+    g.beginPath();
+    g.arc(0, -2, 9, Math.PI * 1.1, Math.PI * 1.5);
+    g.stroke();
+    g.fillStyle = '#ffd27a';
+    g.strokeStyle = '#8a5a1a';
+    g.lineWidth = 1;
+    for (const [x, y] of [[-16, 9], [16, 9], [0, 15]]) {
+      g.beginPath();
+      g.arc(x, y, 2.4, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
+  });
+}
+
+// 体力（ハート）
+function guideIconHp(ctx, cx, cy) {
+  guideTile(ctx, cx, cy, '#fff0f5', '#ffa3bd');
+  guideDraw(ctx, cx, cy, (g) => {
+    g.beginPath();
+    g.moveTo(0, 10);
+    g.bezierCurveTo(-17, -1, -9, -14, 0, -6);
+    g.bezierCurveTo(9, -14, 17, -1, 0, 10);
+    g.closePath();
+    const grd = g.createLinearGradient(-12, -12, 12, 10);
+    grd.addColorStop(0, '#ffd3de');
+    grd.addColorStop(1, '#ff5f88');
+    g.fillStyle = grd;
+    g.strokeStyle = '#8f2446';
+    g.lineWidth = 1.5;
+    g.fill();
+    g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.85)';
+    g.beginPath();
+    g.ellipse(-6, -4, 2.4, 1.6, -0.5, 0, Math.PI * 2);
+    g.fill();
+  });
+}
+
+// 静電気: 稲妻と火花
+function guideIconStatic(ctx, cx, cy) {
+  guideTile(ctx, cx, cy, '#eef6ff', '#b3d2ff');
+  guideDraw(ctx, cx, cy, (g) => {
+    g.beginPath();
+    g.moveTo(3, -15);
+    g.lineTo(-7, 2);
+    g.lineTo(-1, 2);
+    g.lineTo(-4, 15);
+    g.lineTo(8, -3);
+    g.lineTo(1, -3);
+    g.lineTo(6, -15);
+    g.closePath();
+    const grd = g.createLinearGradient(0, -15, 0, 15);
+    grd.addColorStop(0, '#ffffff');
+    grd.addColorStop(1, '#ffd34e');
+    g.fillStyle = grd;
+    g.strokeStyle = '#6b5510';
+    g.lineWidth = 1.4;
+    g.fill();
+    g.stroke();
+    g.strokeStyle = '#5a7fd0';
+    g.lineWidth = 1.6;
+    g.lineCap = 'round';
+    for (const [x, y] of [[-15, -8], [15, 6], [-13, 8]]) {
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + 2, y - 3);
+      g.stroke();
+    }
+  });
+}
+
+// レーザー（光の点に引き寄せる）: 光る玉と、中へ集まる点線
+function guideIconLaser(ctx, cx, cy) {
+  guideTile(ctx, cx, cy, '#fff0f0', '#ffaaaa');
+  guideDraw(ctx, cx, cy, (g) => {
+    g.strokeStyle = 'rgba(224,72,72,0.85)';
+    g.lineWidth = 1.6;
+    g.setLineDash([3, 3]);
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI / 4 + (i * Math.PI) / 2;
+      g.beginPath();
+      g.moveTo(Math.cos(a) * 20, Math.sin(a) * 20);
+      g.lineTo(Math.cos(a) * 10, Math.sin(a) * 10);
+      g.stroke();
+    }
+    g.setLineDash([]);
+    const grd = g.createRadialGradient(0, 0, 0, 0, 0, 11);
+    grd.addColorStop(0, '#ffffff');
+    grd.addColorStop(0.45, '#ff6b6b');
+    grd.addColorStop(1, 'rgba(255,107,107,0)');
+    g.fillStyle = grd;
+    g.beginPath();
+    g.arc(0, 0, 11, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#e04848';
+    g.beginPath();
+    g.arc(0, 0, 4, 0, Math.PI * 2);
+    g.fill();
+  });
+}
+
+// 猫じゃらし（猫の周りを回るおもちゃ）: 茎とふさふさの穂
+function guideIconToy(ctx, cx, cy) {
+  guideTile(ctx, cx, cy, '#fff8e2', '#ffd27a');
+  guideDraw(ctx, cx, cy, (g) => {
+    g.strokeStyle = '#7d8a4a';
+    g.lineWidth = 2.2;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(-13, 13);
+    g.quadraticCurveTo(-2, 4, 6, -6);
+    g.stroke();
+    g.save();
+    g.translate(9, -9);
+    g.rotate(-Math.PI / 4);
+    g.fillStyle = '#f3b766';
+    g.strokeStyle = '#a86a22';
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.ellipse(0, 0, 4, 10, 0, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.strokeStyle = 'rgba(168,106,34,0.6)';
+    g.lineWidth = 0.8;
+    for (let i = -3; i <= 3; i++) {
+      g.beginPath();
+      g.moveTo(i * 1.1, -9);
+      g.lineTo(i * 1.1, 9);
+      g.stroke();
+    }
+    g.restore();
+  });
+}
+
+// すり抜け: 猫（ネズミ）が半透明で、矢印がすっと通りぬける
+function guideIconLong(ctx, cx, cy) {
+  guideTile(ctx, cx, cy, '#f3eeff', '#c3b0f3');
+  ctx.save();
+  ctx.globalAlpha = 0.7;
+  if (!drawArt(ctx, ART.mouse.normal, cx, cy + 2, 40, { x: 240, y: 240 })) {
+    ctx.fillStyle = '#9a8f9e';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  guideDraw(ctx, cx, cy, (g) => {
+    g.strokeStyle = '#6a4fc4';
+    g.fillStyle = '#6a4fc4';
+    g.lineWidth = 2;
+    g.setLineDash([4, 3]);
+    g.beginPath();
+    g.moveTo(-21, -10);
+    g.lineTo(9, -10);
+    g.stroke();
+    g.setLineDash([]);
+    g.beginPath();
+    g.moveTo(21, -10);
+    g.lineTo(12, -15);
+    g.lineTo(12, -5);
+    g.closePath();
+    g.fill();
+  });
+}
+
+// またたびボム: またたびの実と、爆発の輪
+function guideIconMatatabiBomb(ctx, cx, cy) {
+  guideTile(ctx, cx, cy, '#f2e6ff', '#c59cf2');
+  if (!drawArt(ctx, ART.tabi, cx, cy, 36, { x: 120, y: 120 })) {
+    ctx.fillStyle = '#9b6bd6';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  guideDraw(ctx, cx, cy, (g) => {
+    g.strokeStyle = '#8a4fd0';
+    g.lineWidth = 2;
+    g.setLineDash([3, 4]);
+    g.beginPath();
+    g.arc(0, 0, 21, 0, Math.PI * 2);
+    g.stroke();
+    g.setLineDash([]);
+  });
+}
+
+// またたび弾: またたびの実（素材）
+function guideIconTabi(ctx, cx, cy) {
+  guideTile(ctx, cx, cy, '#f2e6ff', '#c59cf2');
+  if (!drawArt(ctx, ART.tabi, cx, cy, 46, { x: 120, y: 120 })) {
+    ctx.fillStyle = '#9b6bd6';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+    ctx.fill();
   }
 }
 
@@ -149,62 +531,61 @@ function guideEntries(cat) {
   if (cat === 'upgrade') {
     const sub = CONFIG.sub;
     return [
-      { name: U.rate.name, icon: (c, x, y) => guideBadge(c, x, y, '#e8843a', '連'), lines: [
+      { name: U.rate.name, icon: guideIconRate, lines: [
         `最大連射 +${U.rate.add}発/秒。${U.rate.max}回まで取れる`,
       ] },
-      { name: U.cool.name, icon: (c, x, y) => guideBadge(c, x, y, '#4aa8e0', '冷'), lines: [
+      { name: U.cool.name, icon: guideIconCool, lines: [
         `耐えられる時間 +${U.cool.addSec}秒・冷却時間 −${U.cool.subSec}秒。${U.cool.max}回まで`,
       ] },
-      { name: U.size.name, icon: (c, x, y) => guideBadge(c, x, y, '#c7a04a', '毛'), lines: [
+      { name: U.size.name, icon: guideIconYarn, lines: [
         `毛玉の大きさ ×${U.size.mul}。${U.size.max}回まで`,
       ] },
-      { name: U.boots.name, icon: (c, x, y) => guideBadge(c, x, y, '#7fd36f', '靴'), lines: [
+      { name: U.boots.name, icon: guideIconBoots, lines: [
         `移動の速さ +${Math.round(U.boots.add * 100)}%。${U.boots.max}回まで`,
       ] },
-      { name: U.magnet.name, icon: (c, x, y) => guideBadge(c, x, y, '#d96fd9', '磁'), lines: [
+      { name: U.magnet.name, icon: guideIconMagnet, lines: [
         `おやつを拾う範囲 +${U.magnet.add}。${U.magnet.max}回まで`,
       ] },
       { name: U.churu.name, icon: (c, x, y) => guideChuruIcon(c, x, y), lines: [
         `その場で、体力を ${U.churu.heal} 回復（レア）`,
       ] },
-      { name: U.static.name, icon: (c, x, y) => guideBadge(c, x, y, '#7fd3ff', '静'), lines: [
+      { name: U.static.name, icon: guideIconStatic, lines: [
         `当たった敵の近く（${U.static.chainRange}の中）の敵にも、半分のダメージ。1回だけ取れる`,
       ] },
-      { name: U.giant.name, icon: (c, x, y) => guideBadge(c, x, y, '#ff9a5a', '巨'), lines: [
+      { name: U.giant.name, icon: guideIconGiant, lines: [
         `毛玉がさらに大きく（×${U.giant.sizeMul}）、ダメージ ×${U.giant.dmgMul}。1回だけ取れる`,
       ] },
-      { name: U.long.name, icon: (c, x, y) => guideBadge(c, x, y, '#b59cff', '長'), lines: [
+      { name: U.long.name, icon: guideIconLong, lines: [
         '敵を1体、すり抜ける。1回だけ取れる',
       ] },
-      { name: sub.matatabi.name, icon: (c, x, y) => guideBadge(c, x, y, '#9b6bd6', 'ま'), lines: [
+      { name: sub.matatabi.name, icon: guideIconMatatabiBomb, lines: [
         `${sub.matatabi.cd}秒ごとに、遠くの敵の足元で爆発（射程 ${sub.matatabi.range}・爆発の半径 ${sub.matatabi.radius}）`,
         `ダメージ ${sub.matatabi.damage}。Lvが上がるごとに、ダメージ +${Math.round(sub.matatabi.perLvDamage * 100)}%`,
         'サブ武器（最大2つ）。Lvは最大3',
       ] },
-      { name: sub.tabi.name, icon: (c, x, y) => guideArtIcon(c, x, y, ART.tabi, '#c58bff', 'ふ'), lines: [
+      { name: sub.tabi.name, icon: guideIconTabi, lines: [
         `${sub.tabi.cd}秒ごとに発射。一番近い敵へ、ふらふら寄っていく`,
         `当たると、ダメージ ${sub.tabi.damage}と、${sub.tabi.stunSec}秒うっとりして止まる`,
         `Lvが上がると、発射の間隔が短く・止まる時間とダメージが増える（Lvは最大${sub.tabi.maxLv}）`,
       ] },
-      { name: sub.laser.name, icon: (c, x, y) => guideBadge(c, x, y, '#ff5a5a', '光'), lines: [
+      { name: sub.laser.name, icon: guideIconLaser, lines: [
         `${sub.laser.cd}秒ごとに、光の点で敵を引き寄せる（${sub.laser.life}秒・Lvで延びる）`,
         'サブ武器。Lvは最大3',
       ] },
-      { name: sub.nekojarashi.name, icon: (c, x, y) => guideBadge(c, x, y, '#e0b04a', '猫'), lines: [
+      { name: sub.nekojarashi.name, icon: guideIconToy, lines: [
         `猫の周りを、おもちゃが回る（半径 ${sub.nekojarashi.radius}）。当たると、ダメージ ${sub.nekojarashi.damage}`,
         'サブ武器。Lvは最大3',
       ] },
     ];
   }
   // 永続強化（タイトルの強化で、おやつポイントで買う）
-  const glyphs = { boots: '靴', cool: '冷', bullet: '毛', magnet: '磁', hp: '体' };
-  const colors = { boots: '#7fd36f', cool: '#4aa8e0', bullet: '#c7a04a', magnet: '#d96fd9', hp: '#ff7a9a' };
+  const permIcons = { boots: guideIconBoots, cool: guideIconCool, bullet: guideIconYarn, magnet: guideIconMagnet, hp: guideIconHp };
   return PERM_IDS.map((id) => {
     const C = P[id];
     const total = Array.from({ length: P.maxLevel }, (_, l) => permPrice(id, l)).reduce((a, b) => a + b, 0);
     return {
       name: C.name,
-      icon: (c, x, y) => guideBadge(c, x, y, colors[id], glyphs[id]),
+      icon: permIcons[id],
       lines: [
         `${C.desc}（1段階ごと。最大${P.maxLevel}段階）`,
         `1段階め ${permPrice(id, 0)} pt。全部買うと ${total} pt`,
@@ -256,6 +637,7 @@ function drawGuideCard(ctx, e, x, y, w, h) {
 
 // ガイドの画面: 上にタブ（4つ）、下に項目の一覧（ドラッグ・ホイールで、上下にスクロール）
 function drawGuide(ctx, game, w, h) {
+  guideNow = performance.now() / 1000;
   drawTitleBackground(ctx, w, h);
   const G = game.guide;
   game.buttons = [];
