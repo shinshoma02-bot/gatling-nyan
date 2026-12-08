@@ -29,7 +29,7 @@ Apple ID でのサインインが必要なので、この環境ではやって�
 1. [x] App Store Connect で、アプリの登録（名前「ガトリングにゃん」・Apple ID 6844618516）
 2. [x] Team ID（3Y95F95ZYQ）を `signing.xcconfig` と `ExportOptions.plist` に入れた
 3. [ ] 証明書・プロビジョニングの作成（Xcode の「Automatically manage signing」で作れるならそれで）。Game Center を足したので、プロビジョニングを作り直す（Game Center の capability は App ID に有効化済み・リーダーボードは2つ作成済み）
-4. Xcode で Archive → App Store Connect へアップロード（または `xcodebuild -exportArchive`）
+4. Xcode で Archive → App Store Connect へアップロード（または `xcodebuild -exportArchive`）。Mac が無いので、GitHub Actions で行う方針: 手順と Secrets は `app/store/ci-build-setup.md`、ワークフローは `.github/workflows/ios-build.yml`
 5. TestFlight で内部テスト → 審査へ提出
 
 ## D. 審査で聞かれそうなこと

@@ -1,0 +1,173 @@
+# iOS のビルド（Mac のランナーを GitHub が貸す）
+#  1. compile: 署名なしで、コンパイルが通るかだけ確認（シークレットは要らない）
+#  2. release: 署名 → Archive → App Store Connect へアップロード（シークレットがそろった時だけ動く）
+# 手順と設定の一覧: app/store/ci-build-setup.md
+
+name: iOS build
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'app/**'
+      - 'js/**'
+      - 'index.html'
+      - 'assets/**'
+      - 'favicon.png'
+      - 'manifest.webmanifest'
+      - '.github/workflows/ios-build.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'js/**'
+      - 'index.html'
+      - 'assets/**'
+      - 'favicon.png'
+      - 'manifest.webmanifest'
+      - '.github/workflows/ios-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PROJECT: app/ios/App/App.xcodeproj
+  SCHEME: App
+  TEAM_ID: 3Y95F95ZYQ
+
+jobs:
+  # ---- 1. コンパイル確認（署名なし）----
+  compile:
+    name: 1. コンパイル確認（署名なし）
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode を選ぶ（入っている中で一番新しいもの）
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$XCODE_APP/Contents/Developer" >> "$GITHUB_ENV"
+          xcodebuild -version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Web版から www/ を作り、iOS プロジェクトへ入れる
+        working-directory: app
+        run: |
+          npm ci
+          npm run sync
+
+      - name: スキームの確認（何があるか表示する）
+        run: xcodebuild -list -project "$PROJECT"
+
+      - name: 署名なしでビルド（コンパイルが通るか）
+        run: |
+          xcodebuild build \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+  # ---- シークレットがそろっているかを見る（そろっていなければ 2 は飛ばす）----
+  check-secrets:
+    name: シークレットの確認
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - id: check
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_KEY_P8" ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::シークレットがそろっています。署名・アップロードへ進みます"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_P8 のどれかが未設定です。署名・アップロードは飛ばします（設定は app/store/ci-build-setup.md）"
+          fi
+
+  # ---- 2. 署名 → Archive → App Store Connect へアップロード ----
+  release:
+    name: 2. 署名・Archive・アップロード
+    needs: [compile, check-secrets]
+    if: >-
+      needs.check-secrets.outputs.release == 'true' &&
+      (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode を選ぶ（入っている中で一番新しいもの）
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$XCODE_APP/Contents/Developer" >> "$GITHUB_ENV"
+          xcodebuild -version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Web版から www/ を作り、iOS プロジェクトへ入れる
+        working-directory: app
+        run: |
+          npm ci
+          npm run sync
+
+      - name: App Store Connect の API キーを置く（終わったら消す）
+        run: |
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          printf '%s' "$ASC_KEY_P8" > "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          chmod 600 "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+
+      - name: Archive（自動署名）
+        # ビルド番号は、実行のたびに増える番号（GITHUB_RUN_NUMBER）にする（同じ番号は上げられないため）
+        run: |
+          xcodebuild archive \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
+
+      - name: 書き出して、App Store Connect へアップロード
+        run: |
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist app/ios/ExportOptionsUpload.plist \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: API キーを消す
+        if: always()
+        run: rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
