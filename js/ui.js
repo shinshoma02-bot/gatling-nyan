@@ -687,6 +687,23 @@ function titleLayout(w, h) {
   };
 }
 
+// タイトルの横長の画面で、真ん中のボタン列の左右に余白があるか。あれば、LINE は左・操作の説明は右へ置く（重ならない）
+function titleSideRoom(w, h) {
+  const bw = Math.min(280, w * 0.8);
+  const x0 = (w - bw) / 2;
+  const left = x0;
+  const right = w - (x0 + bw);
+  if (w > h && left >= 200 && right >= 200) return { bw, x0, left, right };
+  return null;
+}
+
+// タイトルの LINE ボタンの置き場所: 横長は左の下、それ以外は下の列（今まで通り）
+function titleLineButtons(w, h, L) {
+  const room = titleSideRoom(w, h);
+  if (!room) return buttonLayout(w, h, [lineButton()], L.buttonsY + 124);
+  return [{ ...lineButton(), x: 16, y: h - 16 - 48, w: Math.min(240, room.left - 24), h: 48 }];
+}
+
 // 猫のコマ（catfire の番号 0〜11 = 1〜12）と、フラッシュのコマ（0〜5、無ければ -1）を、時刻から決める
 // 止まった後: 狙い（1〜8）を 80ms/コマで進める → 打ち出し（9）→ 咆哮・反動（10・11）→ 収まりかけ（12）→ 通常（1）
 // 収まった後は、待機中の短い連射（9→10→11→12→1）を一定間隔で
@@ -1130,7 +1147,7 @@ function drawTitle(ctx, game, w, h) {
       ...buttonLayout(w, h, [{ label: 'はじめる', action: 'start', primary: true }], L.buttonsY),
       { x: x0, y: row2, w: half, h: 48, label: '強化', action: 'shop' },
       { x: x0 + half + 14, y: row2, w: half, h: 48, label: open.length > 1 ? `${cur} ▶` : cur, action: 'stage', disabled: open.length < 2 },
-      ...buttonLayout(w, h, [lineButton()], L.buttonsY + 124),
+      ...titleLineButtons(w, h, L),
       { x: w - 124, y: 12, w: 112, h: 36, label: '設定', action: 'settings' },
       { x: w - 244, y: 12, w: 112, h: 36, label: 'ガイド', action: 'guide' },
       // Game Center のランキング（アプリ版でサインイン済みの時だけ。Web版・未サインインでは出さない）
@@ -1165,9 +1182,34 @@ function drawTitle(ctx, game, w, h) {
 
   // 操作の説明（幅が狭くても収まるように短く分けて書く）。下の端は今までと同じ位置に保つ
   const help = HELP_LINES[game.save.control] || HELP_LINES.twin;
-  help.forEach((line, i) => {
-    text(ctx, line, w / 2, h - 28 - (help.length - 1 - i) * 16, `${FONT_BODY} 13px ${FONT_STACK}`, '#ccc', 'center');
-  });
+  const room = titleSideRoom(w, h);
+  game.titleHelpBox = null;
+  if (room) {
+    // 横長: ボタンの右側に、縦に並べて書く（ボタンの列とは重ならない）。長い行は幅の中で折り返す
+    const font = `${FONT_BODY} 13px ${FONT_STACK}`;
+    ctx.font = font;
+    const pad = 12;
+    const lh = 19;
+    const panelX = room.x0 + room.bw + 16;
+    const panelW = room.right - 32;
+    const rows = [];
+    for (const line of help) for (const part of wrapJa(ctx, line, panelW - pad * 2)) rows.push(part);
+    const panelH = rows.length * lh + pad * 2;
+    const panelY = Math.max(120, h * 0.5 - panelH / 2);
+    game.titleHelpBox = { x: panelX, y: panelY, w: panelW, h: panelH };
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = '#07060d';
+    roundRectPath(ctx, panelX, panelY, panelW, panelH, 10);
+    ctx.fill();
+    ctx.restore();
+    rows.forEach((s, i) => text(ctx, s, panelX + pad, panelY + pad + i * lh, font, '#eee', 'left'));
+  } else {
+    // 縦長・小さい横長: 下の端に、今までと同じ位置
+    help.forEach((line, i) => {
+      text(ctx, line, w / 2, h - 28 - (help.length - 1 - i) * 16, `${FONT_BODY} 13px ${FONT_STACK}`, '#ccc', 'center');
+    });
+  }
   ctx.restore();
 }
 
