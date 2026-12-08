@@ -2,10 +2,16 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>ガトリングにゃん</title>
   <meta name="description" content="ガトリングを担いだマンチカンが、毛玉を連射して次々に迫るネズミを撃退する2Dサバイバルゲーム。おやつを集めて強くなり、大ネズミ隊長やボスが出る10分間を生き延びよう。PC・スマホのブラウザで、インストール不要・無料で今すぐ遊べます。">
   <link rel="canonical" href="https://shinshoma02-bot.github.io/gatling-nyan/">
+  <!-- 仮のアイコン（本番の絵が届いたら差し替え）・アプリとしての設定 -->
+  <link rel="icon" type="image/png" sizes="192x192" href="favicon.png">
+  <link rel="apple-touch-icon" href="icon-512.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#07060d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -42,10 +48,15 @@
       -webkit-user-select: none;
       -webkit-tap-highlight-color: transparent;
     }
+    /* 画面は「安全領域」（ノッチ・ホームバーを避けた部分）の中に置く。
+       スマホの横向きでノッチの側にスティック・HUDが潜らないように。PCでは余白は0 */
     canvas {
       display: block;
-      width: 100vw;
-      height: 100vh;
+      position: fixed;
+      left: env(safe-area-inset-left, 0px);
+      top: env(safe-area-inset-top, 0px);
+      width: calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+      height: calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     }
     /* 検索エンジン・読み上げ用の説明文。画面には出さない（canvas が全画面のため、見た目・レイアウトに影響しない） */
     .seo-text {

@@ -1,0 +1,11 @@
+# 依存パッケージ・生成物（コマンドで作り直せる）
+node_modules/
+www/
+ios/App/App/public/
+ios/App/Pods/
+ios/App/build/
+ios/App/App/capacitor.config.json
+ios/App/CapApp-SPM/
+**/xcuserdata/
+**/DerivedData/
+.DS_Store

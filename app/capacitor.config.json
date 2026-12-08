@@ -1,0 +1,15 @@
+{
+  "appId": "com.wadomedo.gatlingnyan",
+  "appName": "ガトリングにゃん",
+  "webDir": "www",
+  "backgroundColor": "#07060d",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#07060d",
+    "scheme": "App",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

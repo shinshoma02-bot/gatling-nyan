@@ -263,8 +263,9 @@ function saveHiscore(v) {
 
 function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
-  screenW = window.innerWidth;
-  screenH = window.innerHeight;
+  // 画面の大きさは、キャンバス（安全領域の中）の大きさ。ノッチ側は描かない
+  screenW = canvas.clientWidth;
+  screenH = canvas.clientHeight;
   canvas.width = Math.floor(screenW * dpr);
   canvas.height = Math.floor(screenH * dpr);
   viewScale = Math.min(screenW / CONFIG.view.minW, screenH / CONFIG.view.minH);
@@ -331,13 +332,20 @@ function render() {
 }
 
 // 画面のボタン・3択をタップしたときの処理
+// 外のページを開く。アプリ（Capacitor）ではアプリ内のブラウザで開き、Web版は今までどおり新しいタブ
+function openExternal(url) {
+  const Browser = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser;
+  if (Browser) Browser.open({ url });
+  else window.open(url, '_blank', 'noopener');
+}
+
 function doAction(action) {
   // 押した反応（ボタンが沈む）。音は、動作のあと（音をOFFにしたときは鳴らない）
   const b = game.buttons.find((r) => r.action === action);
   if (b) b.pressedAt = performance.now();
   if (action === 'start') game.start();
   else if (action === 'title') { game.screen = 'title'; game.titleT = 0; }
-  else if (action === 'line') window.open(CONFIG.lineUrl, '_blank', 'noopener');
+  else if (action === 'line') openExternal(CONFIG.lineUrl);
   else if (action === 'sound') Sound.enabled = !Sound.enabled;
   Sound.play('click');
 }
@@ -364,8 +372,9 @@ function titleIntroInput() {
 
 canvas.addEventListener('pointerdown', (e) => {
   Sound.ensure();
-  const x = e.clientX;
-  const y = e.clientY;
+  const pt = canvasPoint(canvas, e);
+  const x = pt.x;
+  const y = pt.y;
   if (game.levelUp) {
     const i = levelUpHit(game, x, y);
     if (i >= 0) game.pressUpgrade(i);

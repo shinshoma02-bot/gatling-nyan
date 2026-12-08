@@ -1,0 +1,6 @@
+{
+  "_comment": "アプリの設定に出すURL。プライバシーポリシーとサポートのページは別途用意してから入れる（提出前に必須）",
+  "privacyPolicyUrl": null,
+  "supportUrl": null,
+  "lineAuthorUrl": "https://store.line.me/stickershop/author/1717696/ja"
+}

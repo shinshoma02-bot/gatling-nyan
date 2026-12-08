@@ -4,6 +4,12 @@
 //  - 射撃: PCはマウス長押し・スペース長押し。スマホは右下のねらいスティックを倒している間だけ撃つ
 //  - ねらい（スマホ）: 右スティックを倒した方向。離すと自動ねらいに戻る
 // スティックの外に触れても何も起きない（誤射を防ぐため、判定はスティックの土台の周りだけ）
+// 画面の点（クライアント座標）→ キャンバス内の点（CSS px）。キャンバスは安全領域の中に置くので、その分を引く
+function canvasPoint(canvas, e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
 class Input {
   constructor(canvas) {
     this.keys = new Set();          // 移動キー
@@ -53,7 +59,7 @@ class Input {
       if (e.pointerType === 'touch') {
         this.touchDevice = true;
         const pos = this.layout();
-        const pt = { x: e.clientX, y: e.clientY };
+        const pt = canvasPoint(canvas, e);
         // 判定は、スティックの土台の少し外まで。それ以外に触れても何もしない
         if (Math.hypot(pt.x - pos.left.x, pt.y - pos.left.y) <= pos.hitR) {
           this.stickL = { id: e.pointerId, x: pt.x, y: pt.y };
@@ -66,11 +72,12 @@ class Input {
     });
     canvas.addEventListener('pointermove', (e) => {
       if (e.pointerType === 'touch') {
-        if (this.stickL && e.pointerId === this.stickL.id) { this.stickL.x = e.clientX; this.stickL.y = e.clientY; }
-        if (this.stickR && e.pointerId === this.stickR.id) { this.stickR.x = e.clientX; this.stickR.y = e.clientY; }
+        const pt = canvasPoint(canvas, e);
+        if (this.stickL && e.pointerId === this.stickL.id) { this.stickL.x = pt.x; this.stickL.y = pt.y; }
+        if (this.stickR && e.pointerId === this.stickR.id) { this.stickR.x = pt.x; this.stickR.y = pt.y; }
       } else if (e.pointerType === 'mouse' && !this.coarse) {
         // 手動ねらい（PC）: マウスの位置
-        this.mouseAim = { x: e.clientX, y: e.clientY };
+        this.mouseAim = canvasPoint(canvas, e);
       }
     });
     // マウスが画面の外へ出たら、手動ねらいをやめて自動ねらいに戻す

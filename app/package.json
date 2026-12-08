@@ -1,0 +1,21 @@
+{
+  "name": "gatling-nyan-app",
+  "private": true,
+  "version": "0.1.0",
+  "description": "ガトリングにゃんのアプリ包み（Capacitor）。Web版（GitHub Pages）とは別管理",
+  "scripts": {
+    "build:www": "node scripts/build-www.mjs",
+    "sync": "npm run build:www && npx cap sync ios",
+    "assets": "npx @capacitor/assets generate --ios --iconBackgroundColor '#07060d' --splashBackgroundColor '#07060d'",
+    "open:ios": "npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/browser": "^8.0.5",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/ios": "^8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.6.3"
+  }
+}
