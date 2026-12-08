@@ -27,6 +27,17 @@ function check(name, ok, detail = '') {
     fs.existsSync(path.join(root, 'app/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png')) &&
     fs.existsSync(path.join(root, 'app/ios/App/App/Assets.xcassets/Splash.imageset')));
 
+  // アイコン・スプラッシュが、差し替えた絵（1024・2048）から作られている
+  const { execSync } = require('child_process');
+  const dims = (f) => execSync(`python3 -c "from PIL import Image;print(*Image.open('${f}').size)"`).toString().trim();
+  const AS = path.join(root, 'app/ios/App/App/Assets.xcassets');
+  check('アプリのアイコンは1024×1024', dims(path.join(AS, 'AppIcon.appiconset/AppIcon-512@2x.png')) === '1024 1024');
+  check('スプラッシュの元は2048×2048', dims(path.join(root, 'app/resources/splash.png')) === '2048 2048');
+  check('アイコンの元は1024×1024', dims(path.join(root, 'app/resources/icon.png')) === '1024 1024');
+  const splashJson = JSON.parse(fs.readFileSync(path.join(AS, 'Splash.imageset/Contents.json'), 'utf-8'));
+  const missing = splashJson.images.filter((i) => !fs.existsSync(path.join(AS, 'Splash.imageset', i.filename)));
+  check('スプラッシュの設定が指す画像がすべてある', missing.length === 0, missing.map((i) => i.filename).join(' '));
+
   // --- 1)(2) ブラウザで確認 ---
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
