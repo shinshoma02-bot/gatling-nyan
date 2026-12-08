@@ -26,6 +26,17 @@ function check(name, ok, detail = '') {
   if (!ok) failures++;
 }
 
+// 音源（assets/bgm/）がまだ無い時の404は想定内（無音で続く）。その分だけ、エラーから外す
+function withoutBgmMissing(list, n) {
+  const out = [];
+  let left = n;
+  for (const t of list) {
+    if (left > 0 && /status of 404/.test(t)) { left--; continue; }
+    out.push(t);
+  }
+  return out;
+}
+
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${server.address().port}/`;
@@ -37,9 +48,11 @@ function check(name, ok, detail = '') {
   const errors = [];
   pc.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   pc.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  let pcBgm404 = 0;
+  pc.on('response', (r) => { if (r.status() === 404 && r.url().includes('/assets/bgm/')) pcBgm404++; });
   await pc.goto(url);
   await pc.waitForTimeout(300);
-  check('起動エラーなし', errors.length === 0, errors.join(' | '));
+  check('起動エラーなし', withoutBgmMissing(errors, pcBgm404).length === 0, withoutBgmMissing(errors, pcBgm404).join(' | '));
 
   // 計測中は実時間で進まないよう止める（simulate で手動に進める）
   // 敵が出ると、ガトリングの回転で移動が遅くなるので、移動テストでは出現を止める
@@ -127,6 +140,8 @@ function check(name, ok, detail = '') {
   const mErrors = [];
   mob.on('pageerror', (e) => mErrors.push('pageerror: ' + e.message));
   mob.on('console', (m) => { if (m.type() === 'error') mErrors.push('console: ' + m.text()); });
+  let mobBgm404 = 0;
+  mob.on('response', (r) => { if (r.status() === 404 && r.url().includes('/assets/bgm/')) mobBgm404++; });
   await mob.goto(url);
   await mob.waitForTimeout(300);
   await mob.evaluate(() => {
@@ -137,7 +152,7 @@ function check(name, ok, detail = '') {
   });
   await mob.waitForTimeout(150);
   await mob.screenshot({ path: path.join(outDir, 'm1-mobile.png') });
-  check('スマホ表示でエラーなし', mErrors.length === 0, mErrors.join(' | '));
+  check('スマホ表示でエラーなし', withoutBgmMissing(mErrors, mobBgm404).length === 0, withoutBgmMissing(mErrors, mobBgm404).join(' | '));
   await ctxM.close();
 
   await browser.close();

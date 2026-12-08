@@ -22,6 +22,17 @@ const server = http.createServer((req, res) => {
   });
 });
 
+// 音源（assets/bgm/）がまだ無い時の404は想定内（無音で続く）。その分だけ、エラーから外す
+function withoutBgmMissing(list, n) {
+  const out = [];
+  let left = n;
+  for (const t of list) {
+    if (left > 0 && /status of 404/.test(t)) { left--; continue; }
+    out.push(t);
+  }
+  return out;
+}
+
 server.listen(0, '127.0.0.1', async () => {
   const port = server.address().port;
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
@@ -29,6 +40,8 @@ server.listen(0, '127.0.0.1', async () => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  let bgm404 = 0;
+  page.on('response', (r) => { if (r.status() === 404 && r.url().includes('/assets/bgm/')) bgm404++; });
   await page.goto(`http://127.0.0.1:${port}/index.html`);
   await page.waitForTimeout(300);
 
@@ -76,7 +89,7 @@ server.listen(0, '127.0.0.1', async () => {
   check('音ONで音量が戻る', Math.abs(on - 0.1) < 0.01, String(on));
 
   await page.screenshot({ path: path.join(root, 'docs', 'screenshots', 'bgm-title.png') });
-  check('エラーなし', errors.length === 0, errors.join(' | '));
+  check('エラーなし', withoutBgmMissing(errors, bgm404).length === 0, withoutBgmMissing(errors, bgm404).join(' | '));
   await browser.close();
   server.close();
   console.log(failures ? `\n${failures} failed` : '\nall passed');
