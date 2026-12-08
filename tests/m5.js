@@ -155,7 +155,7 @@ function check(name, ok, detail = '') {
   await page.waitForTimeout(80);
   await page.screenshot({ path: path.join(outDir, 'm5-title-flying.png') });
   await page.evaluate(() => { game.frozen = false; });
-  // ---- 猫の発射アニメ: 打ち出しで 1→2、連射中は 3・4、終わりかけ 5→6→1。待機中も短い連射 ----
+  // ---- 猫の撃ち出し: 止まった後 狙い（1〜8）→ 打ち出し（9）→ 咆哮・反動（10・11）→ 収まりかけ（12）→ 通常（1）。待機中も短い連射 ----
   const cat = await page.evaluate(() => {
     const T = CONFIG.title;
     const L0 = T.launchSec, land = T.launchSec + T.flySec;
@@ -164,23 +164,30 @@ function check(name, ok, detail = '') {
       for (let t = from; t < to; t += 0.01) { const i = catPose(t).idx; if (out[out.length - 1] !== i) out.push(i); }
       return out;
     };
-    const flight = []; for (let t = L0 + 0.1; t < land - 0.1; t += 0.01) flight.push(catPose(t).idx);
+    const flight = []; for (let t = L0 + 0.4; t < land - 0.1; t += 0.01) flight.push(catPose(t).idx);
     const L = titleLayout(390, 844);
+    const aimStart = T.runSec + T.stopSec;
     return {
-      start: runs(0, L0 + 0.02).join('>'),                 // 打ち出し前後: 1 → 2
-      after: runs(land, land + 0.4).join('>'),             // 収まる頃: 5 → 6 → 1
-      flight: [...new Set(flight)].sort().join(','),       // 飛んでいる間: 3 と 4 だけ
+      aim: runs(aimStart, L0 - 0.01).join('>'),            // 狙い: 1 → 8
+      shot: runs(L0, L0 + 0.31).join('>'),                 // 打ち出し: 9 → 10 → 11 → 12
+      after: runs(L0 + 0.32, land + 0.1).join('>'),        // 撃った後は通常の絵へ戻る（飛んでいる間は 1）
+      flight: [...new Set(flight)].sort().join(','),
       flashAtLaunch: catPose(L0 + 0.01).flashIdx,
       idle: runs(land + 0.6, land + 0.6 + T.sparkEverySec).join('>'),
-      launchFromFrame2: Math.abs(L.muzzle.x - L.muzzles[1].x) < 1e-9 && Math.abs(L.muzzle.y - L.muzzles[1].y) < 1e-9,
+      frames: TITLE_IMAGES.cat.length,
+      launchFromShotFrame: Math.abs(L.muzzle.x - L.muzzles[T.catShotFrame - 1].x) < 1e-9 && Math.abs(L.muzzle.y - L.muzzles[T.catShotFrame - 1].y) < 1e-9,
+      launchOk: Math.abs(T.launchSec - (T.runSec + T.stopSec + (T.catShotFrame - 1) * T.catFrameSec)) < 1e-9,
     };
   });
-  check('猫: 打ち出しの瞬間に発射の絵（2）に変わる', cat.start === '0>1>2' || cat.start === '0>1', cat.start);
-  check('猫: 収まる頃に 5→6→1 と戻る', cat.after === '4>5>0', cat.after);
-  check('猫: 飛んでいる間は連射の絵（3・4）を使う', cat.flight === '2,3', cat.flight);
+  check('猫: 絵は12コマ読み込み済み', cat.frames === 12, `frames=${cat.frames}`);
+  check('猫: 止まった後、狙い（1→8）を80ms/コマで進む', cat.aim === '0>1>2>3>4>5>6>7', cat.aim);
+  check('猫: 打ち出しは9コマ目（反動の前）。その後 10→11→12', cat.shot === '8>9>10>11', cat.shot);
+  check('猫: 撃った後は通常の絵へ戻る', cat.after.endsWith('0'), cat.after);
+  check('猫: 飛んでいる間は通常の絵', cat.flight === '0', cat.flight);
   check('猫: 打ち出しの瞬間にフラッシュが出る', cat.flashAtLaunch === 0, `flash=${cat.flashAtLaunch}`);
-  check('猫: 待機中の短い連射は 2→3→4→5→6→1 の順', cat.idle.includes('1>2>3>4>5>0'), cat.idle);
-  check('猫: テロップは発射の瞬間の銃口（2）から打ち出す', cat.launchFromFrame2, '');
+  check('猫: 待機中の短い連射は 9→10→11→12→1 の順', cat.idle.includes('8>9>10>11>0'), cat.idle);
+  check('猫: テロップは打ち出しのコマ（9）の銃口から打ち出す', cat.launchFromShotFrame, '');
+  check('猫: 打ち出しの時刻は、走り→止まり→狙い8コマ（preview の時間配分）', cat.launchOk, '');
 
   // ---- 登場の前半: 右奥から正面の走りで寄って来て（小さい→大きく・4コマループ）、横へ回り、急停止、そのあと撃ち出す ----
   const run = await page.evaluate(() => {
@@ -189,30 +196,26 @@ function check(name, ok, detail = '') {
     const C = { x: L.kv.x + L.kv.size / 2, y: L.kv.y + L.kv.size / 2 };
     const a = runPose(0, L);
     const b = runPose(T.runSec - 1e-6, L);
-    const turnMid = runPose(T.runSec + T.turnSec / 2, L);
-    const turnEnd = runPose(T.runSec + T.turnSec - 1e-6, L);
-    const st = runPose(T.runSec + T.turnSec + 0.05, L);
-    // 正面の走りのコマ: 0.2秒おきに 1→2→3→4 と回る（ループ）
-    const loopImgs = [];
-    for (let t = 0; t < T.runSec; t += 1 / T.runFps) loopImgs.push(runPose(t, L).img);
-    const idx = (img) => TITLE_IMAGES.runfront.indexOf(img);
-    const loopSet = [...new Set(loopImgs.map(idx))].sort((x, y) => x - y);
+    const stopMid = runPose(T.runSec + T.stopSec / 2, L);
+    // 正面の走りのコマ: 80ms おきに 1→2→…→8 と進む（ループしない）。大きさはコマごとに少しずつ大きく
+    const seq = [];
+    for (let t = 0; t < T.runSec; t += 0.01) { const i = TITLE_IMAGES.runfront.indexOf(runPose(t, L).img); if (seq[seq.length - 1] !== i) seq.push(i); }
+    const scales = [];
+    for (let t = 0; t < T.runSec; t += 0.01) { const s = runPose(t, L).scale; if (!scales.length || Math.abs(scales[scales.length - 1] - s) > 1e-9) scales.push(s); }
     return {
       startX: a.x, startScale: a.scale, startRight: a.x > C.x && a.y < C.y,
       endScale: b.scale, endAtHome: Math.abs(b.x - C.x) < 1 && Math.abs(b.y - C.y) < 1,
-      loopSet, frontCount: T.runFrontFeetY.length, frontScale: T.runFrontScale,
-      turnIsFive: idx(turnMid.img) === 4, turnBigAtEnd: Math.abs(turnEnd.scale - 1) < 0.01,
-      turnFrom: turnMid.scale > T.runFrontScale && turnMid.scale < 1,
-      stopImg: st.img === TITLE_IMAGES.stop, after: runPose(T.runSec + T.turnSec + T.stopSec + 0.01, L),
-      sumOk: Math.abs(T.launchSec - (T.runSec + T.turnSec + T.stopSec + T.readySec)) < 1e-9,
-      teloOk: T.launchSec >= T.runSec + T.turnSec + T.stopSec,
+      seq: seq.join('>'), frames: T.runFrontFeetY.length, frontStart: T.runFrontStartScale, frontEnd: T.runFrontEndScale,
+      scaleGrows: scales.length === 8 && scales[0] < scales[7],
+      stopImg: stopMid.img === TITLE_IMAGES.stop, after: runPose(T.runSec + T.stopSec + 0.01, L),
+      sumOk: Math.abs(T.launchSec - (T.runSec + T.stopSec + (T.catShotFrame - 1) * T.catFrameSec)) < 1e-9,
+      teloOk: T.launchSec >= T.runSec + T.stopSec,
     };
   });
-  check('走り: 右奥の小さい所から始まる', run.startRight && run.startScale < 0.4, JSON.stringify(run));
-  check('走り: 正面の4コマ（runfront-1〜4）をループしながら手前へ来る', run.loopSet.join(',') === '0,1,2,3', JSON.stringify(run.loopSet));
-  check('走り: 寄り切りは正面の最後の大きさ（猫の立ち姿の高さに合わせた値）', run.endAtHome && Math.abs(run.endScale - run.frontScale) < 0.02, JSON.stringify(run));
-  check('走り: 横へ回りかけ（runfront-5）から、定位置の大きさ1へ', run.turnIsFive && run.turnFrom && run.turnBigAtEnd, JSON.stringify(run));
-  check('走りの後: 急停止の絵を挟み、その後は撃ち出し（テロップは撃ち出すまで出ない）', run.stopImg && run.after === null && run.sumOk && run.teloOk, JSON.stringify(run));
+  check('走り: 右奥の小さい所（0.78倍）から始まる', run.startRight && Math.abs(run.startScale - run.frontStart) < 1e-9, JSON.stringify(run));
+  check('走り: 正面の8コマ（runfront-1〜8）を順に、少しずつ大きくしながら手前へ来る', run.seq === '0>1>2>3>4>5>6>7' && run.scaleGrows, run.seq);
+  check('走り: 最後のコマは 1.02 倍（定位置の手前まで寄る）', run.endAtHome && Math.abs(run.endScale - run.frontEnd) < 0.01, JSON.stringify(run));
+  check('走りの後: 急停止の絵（runfront-stop）を挟み、その後は撃ち出し（テロップは撃ち出すまで出ない）', run.stopImg && run.after === null && run.sumOk && run.teloOk, JSON.stringify(run));
   // ---- ボタン: 押すと沈む（押し感）。クリック音は音ONのときだけ ----
   // 登場が終わった時刻まで進めて、ボタンが出ている状態にする
   await page.evaluate(() => { game.screen = 'title'; game.titleT = titleIntroEnd() + 0.1; });
