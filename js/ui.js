@@ -1306,6 +1306,10 @@ const Sound = {
         this.tone(1047, 0.4, 'triangle', 0.07, null, 0.45);
         break;
       case 'over': this.tone(330, 0.8, 'triangle', 0.07, 60); break;
+      case 'heal': // ちゅーるで回復（やわらかく上がる2音）
+        this.tone(523, 0.1, 'sine', 0.06);
+        this.tone(784, 0.18, 'sine', 0.06, null, 0.1);
+        break;
       case 'event': // ランダムイベントの始まり（上がる3音）
         this.tone(440, 0.12, 'square', 0.05);
         this.tone(660, 0.12, 'square', 0.05, null, 0.12);

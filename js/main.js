@@ -47,15 +47,29 @@ const game = {
 
   // 敵を倒したとき: おやつを落とす
   dropSnack(e) {
+    // 敵の強さで、おやつの段階が決まる（強い敵ほど良いおやつ）
+    const tier = CONFIG.dropTier[e.kind] || 'fish';
+    const T = CONFIG.snackTier[tier];
     // おやつフィーバー中は、同じ場所に出る数が増える（1つあたりの経験値は変えない）
     const n = this.event && this.event.kind === 'treat' ? CONFIG.events.treat.dropMul : 1;
     for (let i = 0; i < n; i++) {
       if (this.snacks.length >= CONFIG.snack.max) break;
       const jx = i === 0 ? 0 : (Math.random() - 0.5) * 60;
       const jy = i === 0 ? 0 : (Math.random() - 0.5) * 60;
-      this.snacks.push(new Snack(e.x + jx, e.y + jy, CONFIG.enemies[e.kind].xp));
+      this.snacks.push(new Snack(e.x + jx, e.y + jy, T.xp, { tier }));
+    }
+    // 大ネズミ隊長は、たまにちゅーるも落とす（確率は CONFIG）
+    if (e.kind === 'captain' && this.snacks.length < CONFIG.snack.max && Math.random() < CONFIG.churu.chance) {
+      this.snacks.push(new Churu(e.x, e.y + 24));
     }
     Sound.play('kill');
+  },
+
+  // ちゅーるで体力を回復（最大体力を超えない）
+  healPlayer(n) {
+    const p = this.player;
+    p.hp = Math.min(p.maxHp, p.hp + n);
+    Sound.play('heal');
   },
 
   // 経験値を入れる。レベルが上がったら、3択を出す順番を増やす
@@ -281,7 +295,9 @@ function update(dt) {
   // 4. おやつ（磁石で引き寄せ、取ると経験値）
   const magnet = upgradeEffects(p.gatling.n).magnet;
   for (const s of game.snacks) {
+    const wasDead = s.dead;
     const n = s.update(dt, p, magnet);
+    if (!wasDead && s.dead && s.heal) game.healPlayer(s.heal);   // ちゅーるを拾った
     if (n > 0) {
       const lv0 = game.level;
       game.addXp(n);

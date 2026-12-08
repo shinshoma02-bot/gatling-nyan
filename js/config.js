@@ -140,7 +140,6 @@ const CONFIG = {
       knockPx: 3,                  // 毛玉が当たった時のノックバック（1コマあたりの押し幅・px）
       knockDecay: 0.75,            // ノックバックの減衰（1コマごとにこの割合で残る）
       contactDamage: 8, contactCooldown: 0.5,
-      xp: 1,                       // 倒したときのおやつ（経験値）
     },
     fast: {
       name: '早ネズミ', hp: 10, speed: 90 * 1.5, radius: 12,   // 速さ: ネズミの1.5倍
@@ -148,18 +147,15 @@ const CONFIG = {
       knockPx: 3,                  // ノックバック（ネズミと同じ。大ネズミ・隊長・ボスには無い）
       knockDecay: 0.75,
       contactDamage: 6, contactCooldown: 0.5,
-      xp: 1,
     },
     large: {
       name: '大ネズミ', hp: 100, speed: 90 * 0.6, radius: 24,  // 速さ: ネズミの0.6倍
       walkFps: 5,                  // 歩行コマ送り（大きくて重いのでゆっくり）。見た目だけの設定
       contactDamage: 14, contactCooldown: 0.6,
-      xp: 3,
     },
     captain: {
       name: '大ネズミ隊長', hp: 300, speed: 72, radius: 30,    // 速さは仮（ネズミの0.8倍）
       contactDamage: 18, contactCooldown: 0.6,
-      xp: 20,
     },
     boss: {
       name: 'ロボット掃除機', hp: 600, radius: 40,
@@ -183,7 +179,6 @@ const CONFIG = {
         shakeSec: 0.3,        // 移行の時の小さな揺れ
         shakePx: 4,
       },
-      xp: 100,
     },
   },
 
@@ -211,6 +206,22 @@ const CONFIG = {
     pullSpeed: 320,        // 磁石に引き寄せられる速さ
     collectRadius: 14,     // この距離に来たら取る
     max: 300,              // 同時に置いておく数の上限
+  },
+
+  // おやつの段階: 強い敵ほど良いおやつ（xp は経験値、size は絵の大きさ、glow は光る強さ 0〜1）
+  snackTier: {
+    fish:  { xp: 1,   size: 38, glow: 0 },                          // 小魚（今までどおり）
+    big:   { xp: 3,   size: 50, glow: 0.7,  color: '#ffd9a0' },     // 大きめのおやつ（大ネズミ）
+    feast: { xp: 10,  size: 68, glow: 0.9,  color: '#fff3a0' },     // 豪華なおやつ（大ネズミ隊長・仮）
+    boss:  { xp: 100, size: 80, glow: 1,    color: '#ffffff' },     // ボスの落とし物（従来どおり 100）
+  },
+  // 倒した敵が落とすおやつの段階
+  dropTier: { rat: 'fish', fast: 'fish', large: 'big', captain: 'feast', boss: 'boss' },
+  // ちゅーる（大ネズミ隊長がたまに落とす。拾うと体力が回復）
+  churu: {
+    chance: 0.3,           // 隊長を倒したとき、落とす確率（仮）
+    heal: 20,              // 拾ったときの回復量（仮）
+    size: 34,              // 絵（コード描画）の長さ
   },
 
   // レベルアップ（必要な経験値: 1→2 は first、以降は step ずつ増える）

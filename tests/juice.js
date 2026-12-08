@@ -134,7 +134,7 @@ function check(name, ok, detail = '') {
   check('3 レベルアップで寄る（中・2%）', zoom.lvZ.amt === zoom.cfgLv && zoom.lvZ.dur > 0, JSON.stringify(zoom.lvZ));
 
   // 数値は変えていない
-  const nums = await page.evaluate(() => ({ rat: CONFIG.enemies.rat.hp, dmg: CONFIG.bullet.damage, ratXp: CONFIG.enemies.rat.xp, boss: CONFIG.enemies.boss.hp }));
+  const nums = await page.evaluate(() => ({ rat: CONFIG.enemies.rat.hp, dmg: CONFIG.bullet.damage, ratXp: CONFIG.snackTier[CONFIG.dropTier.rat].xp, boss: CONFIG.enemies.boss.hp }));
   check('数値は従来どおり（ネズミHP20・毛玉ダメージ10）', nums.rat === 20 && nums.dmg === 10, JSON.stringify(nums));
 
   // 見た目の確認用の1枚（経験値の数字が飛ぶ途中・変形の途中）
