@@ -36,6 +36,25 @@ function buyPerm(id) {
   return true;
 }
 
+// 買った強化に使ったおやつポイントの合計（段階ごとの値段を、今までに買った分だけ足す）
+function permSpent() {
+  let total = 0;
+  for (const id of PERM_IDS) {
+    const lv = game.save.perm[id] || 0;
+    for (let l = 0; l < lv; l++) total += permPrice(id, l);
+  }
+  return total;
+}
+
+// 初期化: 買った強化を全部0に戻し、使ったおやつポイントを全部手元に戻す。戻したポイントを返す
+function resetPerm() {
+  const refund = permSpent();
+  game.save.points += refund;
+  for (const id of PERM_IDS) game.save.perm[id] = 0;
+  writeSave();
+  return refund;
+}
+
 // エンドレス: 続けた時間から、何段階目の強さか（rampSec ごとに1段階）
 function endlessStep() {
   return game.endless ? Math.floor(game.endlessT / CONFIG.endless.rampSec) : 0;

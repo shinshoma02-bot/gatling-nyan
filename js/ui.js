@@ -466,11 +466,13 @@ function drawShop(ctx, game, w, h) {
   const C = CONFIG.perm;
   const bw = Math.min(560, w * 0.92);
   const x0 = (w - bw) / 2;
+  // 縦長は行を広く、横長（スマホを横に持った高さ）は行を細くして、5つとも画面に収める
+  const tall = h >= 640;
+  const rowH = tall ? 66 : 50;
+  const gap = tall ? 10 : 6;
+  const y0 = tall ? h * 0.2 : 84;
   text(ctx, `おやつポイント ${game.save.points}`, w / 2, h * 0.12, `${FONT_BODY} 20px ${FONT_STACK}`, '#ffe9a8', 'center');
   text(ctx, '買った強化は、次のプレイからずっと効きます', w / 2, h * 0.12 + 26, `${FONT_BODY} 12px ${FONT_STACK}`, '#cfd6f0', 'center');
-  const rowH = 66;
-  const gap = 10;
-  const y0 = h * 0.2;
   game.buttons = [];
   PERM_IDS.forEach((id, i) => {
     const y = y0 + i * (rowH + gap);
@@ -486,24 +488,64 @@ function drawShop(ctx, game, w, h) {
     ctx.fill();
     ctx.stroke();
     ctx.restore();
-    text(ctx, C[id].name, x0 + 18, y + 24, `${FONT_HEAD} 17px ${FONT_STACK}`, '#ffffff', 'left');
-    text(ctx, C[id].desc, x0 + 18, y + 44, `${FONT_BODY} 12px ${FONT_STACK}`, '#cfd6f0', 'left');
+    const ny = tall ? 24 : 20;
+    text(ctx, C[id].name, x0 + 18, y + ny, `${FONT_HEAD} 17px ${FONT_STACK}`, '#ffffff', 'left');
+    text(ctx, C[id].desc, x0 + 18, y + ny + 20, `${FONT_BODY} 12px ${FONT_STACK}`, '#cfd6f0', 'left');
     // 段階（5つの四角。買った分が塗られる）
     for (let n = 0; n < C.maxLevel; n++) {
       ctx.fillStyle = n < lv ? '#ffd34e' : 'rgba(255,255,255,0.2)';
-      ctx.fillRect(x0 + 18 + n * 16, y + 52, 11, 7);
+      // 縦長は説明の下、横長は名前の右（説明と重ならないように）
+      if (tall) ctx.fillRect(x0 + 18 + n * 16, y + rowH - 14, 11, 7);
+      else ctx.fillRect(x0 + 160 + n * 16, y + 14, 11, 7);
     }
     // 買うボタン（右）。段階が最大か、ポイントが足りないときは押せない
     game.buttons.push({
-      x: x0 + bw - 150, y: y + 13, w: 132, h: 40,
+      x: x0 + bw - 150, y: y + (rowH - 40) / 2, w: 132, h: 40,
       label: max ? 'MAX' : `${price}pt`,
       action: `buy:${id}`,
       disabled: max || game.save.points < price,
     });
   });
-  const backY = y0 + PERM_IDS.length * (rowH + gap) + 12;
-  game.buttons.push({ x: (w - 200) / 2, y: backY, w: 200, h: 48, label: 'もどる', action: 'shopBack' });
+  // もどる（左上の角）と、初期化（右上の角）。初期化は、買った強化が1つも無いときは押せない
+  const spent = permSpent();
+  if (game.permConfirm) {
+    // 確認: 「本当に初期化しますか？」。この間は、確認の2つのボタンだけ押せる（後ろの強化は押せない）
+    drawPermConfirm(ctx, w, h, spent);
+    const box = permConfirmBox(w, h);
+    const by = box.y + box.h - 66;   // 板の中の下のほう
+    game.buttons = [
+      { x: w / 2 - 210, y: by, w: 200, h: 48, label: '初期化する', action: 'permResetYes' },
+      { x: w / 2 + 10, y: by, w: 200, h: 48, label: 'やめる', action: 'permResetNo' },
+    ];
+  } else {
+    game.buttons.push({ x: 12, y: 12, w: 112, h: 36, label: 'もどる', action: 'shopBack' });
+    game.buttons.push({ x: w - 124, y: 12, w: 112, h: 36, label: '初期化', action: 'permReset', disabled: spent === 0 });
+  }
   for (const b of game.buttons) drawButton(ctx, b);
+}
+
+// 初期化の確認の板の位置と大きさ（画面の真ん中）。描く場所とボタンの場所は、ここから決める
+function permConfirmBox(w, h) {
+  const bw = Math.min(480, w * 0.9);
+  const bh = 190;
+  return { x: (w - bw) / 2, y: h / 2 - bh / 2 - 10, w: bw, h: bh };
+}
+
+// 初期化の確認の板を描く（後ろを暗くして、文字と2つのボタンを載せる）
+function drawPermConfirm(ctx, w, h, spent) {
+  const box = permConfirmBox(w, h);
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = 'rgba(12,10,28,0.96)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+  ctx.beginPath();
+  ctx.roundRect(box.x, box.y, box.w, box.h, 14);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+  text(ctx, '本当に初期化しますか？', w / 2, box.y + 40, `${FONT_HEAD} 20px ${FONT_STACK}`, '#ffffff', 'center');
+  text(ctx, `買った強化が全部なくなります（使ったおやつポイント ${spent} pt が戻ります）`, w / 2, box.y + 74, `${FONT_BODY} 13px ${FONT_STACK}`, '#cfd6f0', 'center');
 }
 
 // 設定の画面: 操作方法（3つから選ぶ）と、音のON/OFF。選んだものは次のプレイから効く（保存する）

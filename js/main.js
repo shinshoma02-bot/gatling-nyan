@@ -548,9 +548,13 @@ function doAction(action) {
   else if (action === 'settingsBack') { game.screen = 'title'; game.titleT = titleIntroEnd(); Bgm.setMode('title'); }
   else if (action.startsWith('ctrl:')) setControl(action.slice(5));
   else if (action === 'shop') game.screen = 'shop';
-  else if (action === 'shopBack') { game.screen = 'title'; game.titleT = titleIntroEnd(); Bgm.setMode('title'); }
+  else if (action === 'shopBack') { game.screen = 'title'; game.titleT = titleIntroEnd(); game.permConfirm = false; Bgm.setMode('title'); }
   else if (action === 'endless') startEndless();
   else if (action.startsWith('buy:')) buyPerm(action.slice(4));
+  // 初期化は、押した直後には実行しない（確認を挟む）
+  else if (action === 'permReset') game.permConfirm = true;
+  else if (action === 'permResetNo') game.permConfirm = false;
+  else if (action === 'permResetYes') { resetPerm(); game.permConfirm = false; }
   else if (action === 'stage') {
     // ステージは、解放済みのものだけを順に選ぶ
     const open = CONFIG.stages.filter((s) => game.save.unlocked[s.id]);
