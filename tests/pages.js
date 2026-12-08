@@ -19,7 +19,7 @@ for (const [name, text] of [['プライバシー', privacy], ['サポート', su
   check(`${name}: 問い合わせ先と運営者`, text.includes('info@wadome-do.com') && text.includes('ワドメ堂'));
   check(`${name}: 文字は17px以上・濃紺の背景`, /font-size: 17px/.test(text) && text.includes('#07060d'));
 }
-for (const phrase of ['個人情報を収集しません', '遊んでいる端末の中にだけ保存', '外部のサーバーへ送信することはありません', '名前・メールアドレス・位置情報', '広告とアクセス解析', '最終更新日: 2026年12月9日']) {
+for (const phrase of ['個人情報を収集しません', '遊んでいる端末の中にだけ保存', 'ゲームの記録を外部のサーバーへ送信することはありません', '名前・メールアドレス・位置情報', 'Google AdMob', 'リワード広告', 'プレイ中に広告が割り込むことはありません', '最終更新日: 2026年12月8日']) {
   check(`プライバシー: 「${phrase}」`, privacy.includes(phrase));
 }
 for (const phrase of ['音量', 'ON/OFF', 'ブラウザのデータ', '横向き']) {

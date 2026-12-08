@@ -117,6 +117,16 @@ const CONFIG = {
     sizeScale: { small: 0.8, mid: 1, large: 1.25 },   // スティックの土台の半径に掛ける割合
     sizeDefault: 'mid',
   },
+  // 広告（AdMob・リワードだけ。アプリ版のみ。プレイ中の割り込み・バナーは出さない）
+  // testMode が true の間は、Google のテスト広告を使う（開発・確認中）。本番を出す時は false にする
+  ads: {
+    testMode: true,
+    rewardId: 'ca-app-pub-9366895654732858/6603386928',      // 本番のリワード広告ユニット
+    testRewardId: 'ca-app-pub-3940256099942544/1712485313',  // Google のテスト用リワード（iOS）
+    doubleMul: 2,                                             // 広告を見たら、このランのおやつポイントが何倍になるか（2 = 2倍）
+  },
+  // 広告除去（買い切り）の商品（App Store Connect で作る。課金の仕組みは、まだつないでいない）
+  iap: { removeAdsProductId: 'com.wadomedo.gatlingnyan.removeads' },
   // ポーズ中のBGMの大きさ（今の音量に掛ける。1 = 下げない）
   pause: { bgmDuck: 0.25 },
   control: {

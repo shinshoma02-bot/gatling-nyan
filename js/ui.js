@@ -1328,6 +1328,10 @@ function drawEnd(ctx, game, w, h) {
         lineButton(),
         { label: 'タイトルへ戻る', action: 'title' },
       ], btnY);
+    // 広告を見ておやつポイント2倍（アプリ版・広告を消していない・まだ2倍にしていない・おやつがある時だけ）
+    if (game.earned > 0 && !game.doubled && Ads.available(game.save)) {
+      game.buttons.push({ x: w - 232, y: 12, w: 220, h: 40, label: '広告を見ておやつ2倍', action: 'adDouble', primary: true, disabled: game.doubling });
+    }
     // Game Center のランキング（左上の角。アプリ版でサインイン済みの時だけ）
     if (GameCenter.canShowBoards()) {
       game.buttons.push({ x: 12, y: 12, w: 112, h: 36, label: CONFIG.gamecenter.buttonLabel, action: 'gcBoards' });

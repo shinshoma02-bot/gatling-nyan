@@ -36,6 +36,9 @@ const game = {
   settingsPreview: null, // 試し場の矩形（描いた時に決まる）
   trial: { L: null, R: null, F: null },   // 試し場で触っている指
   pauseConfirm: false,   // ポーズの「タイトルへもどる」の確認中か
+  doubled: false,        // このランで、広告でおやつポイントを2倍にしたか（1ランに1回）
+  doubling: false,       // 広告を見ている途中か（二重に出さない）
+  runId: 0,              // ラン（1回のプレイ）の番号。広告の途中でランが変わっても、別のランに付けない
   guide: { cat: 'enemy', scroll: 0, max: 0, drag: null },   // ガイドの画面（カテゴリ・スクロール）
   runControl: 'twin',    // 今のプレイの操作方法（プレイ中は変えない。次のプレイから効く）
   buttons: [],       // 画面のボタン（画面座標の矩形）
@@ -164,6 +167,8 @@ function loadSave() {
   s.vol = { bgm: snap(s.vol?.bgm ?? legacy), sfx: snap(s.vol?.sfx ?? legacy) };
   delete s.sound;
   s.btnSize = V.sizeIds.includes(s.btnSize) ? s.btnSize : V.sizeDefault;
+  // 広告を消す（買い切り）を買ったか。買っていれば、リワード広告のボタンは出さない
+  s.adsRemoved = !!s.adsRemoved;
   return s;
 }
 
@@ -194,12 +199,16 @@ game.save = loadSave();
 input.setMode(game.save.control);   // 保存してある操作方法で始まる
 applySettings();                     // 保存してある音量・ボタンの大きさ
 GameCenter.init();                   // アプリ版のみ: Game Center へ静かにサインイン（Web版は何もしない）
+Ads.init();                          // アプリ版のみ: 広告を初期化（Web版は何もしない）
 game.stageId = game.save.selected;
 game.hiscore = game.save.hi[game.stageId];
 stage.setStage(game.stageId);
 
 // 1回分のプレイの状態を作り直す
 function newRun() {
+  game.runId += 1;
+  game.doubled = false;
+  game.doubling = false;
   // このプレイの操作方法は、ここで決めて固定する（プレイ中に設定で変えても、今のランは変わらない）
   input.setMode(game.save.control);
   game.runControl = game.save.control;
@@ -439,6 +448,8 @@ function endRun(kind) {
 
 // クリア後の「エンドレスで続ける」: 同じ場で、敵が少しずつ強くなりながら続ける
 function startEndless() {
+  // エンドレスで続けるのは、新しいランの分（おやつ2倍は、続けた分の中で、また選べる）
+  game.doubled = false;
   game.endless = true;
   game.endlessRun = true;
   game.endlessT = 0;
@@ -596,6 +607,7 @@ function doAction(action) {
   else if (action === 'shopBack') { game.screen = 'title'; game.titleT = titleIntroEnd(); game.permConfirm = false; Bgm.setMode('title'); }
   else if (action === 'endless') startEndless();
   else if (action === 'gcBoards') GameCenter.openBoards();
+  else if (action === 'adDouble') doubleEarned();
   else if (action.startsWith('buy:')) buyPerm(action.slice(4));
   // 初期化は、押した直後には実行しない（確認を挟む）
   else if (action === 'permReset') game.permConfirm = true;
@@ -642,6 +654,22 @@ function setBtnSize(id) {
   if (!CONFIG.settings.sizeIds.includes(id)) return;
   game.save.btnSize = id;
   applySettings();
+  writeSave();
+}
+
+// リザルトの「広告を見ておやつ2倍」: 最後まで見て報酬をもらえたら、このランのおやつポイントを、もう1回分足す。
+// 1ランに1回だけ。ポイントは、この時に一度だけ足す（結果の時に、すでに数えた分は変えない）
+async function doubleEarned() {
+  if (game.doubled || game.doubling || !(game.earned > 0) || !Ads.available(game.save)) return;
+  game.doubling = true;
+  const run = game.runId;
+  const ok = await Ads.showReward();
+  game.doubling = false;
+  // 途中で別のランに変わっていたら、付けない。報酬が無い（途中で閉じた等）も付けない
+  if (!ok || run !== game.runId || game.doubled) return;
+  game.doubled = true;
+  game.save.points += game.earned;
+  game.earned *= 2;
   writeSave();
 }
 

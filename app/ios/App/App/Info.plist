@@ -69,5 +69,17 @@
 	<true/>
 	<key>UIRequiresFullScreen</key>
 	<true/>
+	<!-- AdMob（アプリID。本番のIDは、ここでだけ使う。広告ユニットIDは js/ads の設定へ） -->
+	<key>GADApplicationIdentifier</key>
+	<string>ca-app-pub-9366895654732858~2719982239</string>
+	<key>SKAdNetworkItems</key>
+	<array>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>cstr6suwn9.skadnetwork</string>
+		</dict>
+	</array>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>広告を、遊ぶ人に合った内容で表示し、広告の効果を測るために使います。</string>
 </dict>
 </plist>

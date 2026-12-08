@@ -10,6 +10,7 @@
     "open:ios": "npx cap open ios"
   },
   "dependencies": {
+    "@capacitor-community/admob": "8.5.1",
     "@capacitor/browser": "^8.0.5",
     "@capacitor/core": "^8.6.3",
     "@capacitor/ios": "^8.6.3"

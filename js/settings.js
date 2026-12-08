@@ -139,8 +139,11 @@ function drawSettingsTop(ctx, game, w, h) {
     { label: `音・BGM：BGM ${s.vol.bgm}%・効果音 ${s.vol.sfx}%`, action: 'settingsPage:sound' },
     { label: `ボタンの大きさ：${S.sizeNames[s.btnSize]}`, action: 'settingsPage:buttons' },
   ];
-  rows.forEach((r, i) => game.buttons.push({ x, y: 120 + i * 74, w: bw, h: 56, label: r.label, action: r.action }));
-  text(ctx, '項目を選ぶと、その画面で設定できます', w / 2, 120 + 3 * 74 + 10, `${FONT_BODY} 13px ${FONT_STACK}`, '#cfd6f0', 'center');
+  // アプリ版だけ: 広告を消す（買い切り）。課金はまだつないでいないので、準備中（押せない）
+  if (Ads.plugin()) rows.push({ label: '広告を消す（買い切り）：準備中', action: 'adsRemove', disabled: true });
+  rows.forEach((r, i) => game.buttons.push({ x, y: 120 + i * 64, w: bw, h: 50, label: r.label, action: r.action, disabled: !!r.disabled }));
+  const hintY = 120 + rows.length * 64 + 6;
+  text(ctx, '項目を選ぶと、その画面で設定できます', w / 2, hintY, `${FONT_BODY} 13px ${FONT_STACK}`, '#cfd6f0', 'center');
 }
 
 // 操作方法: 3つから選ぶ。下に今の方法の説明。右（横長）か下（縦長）に試し場
