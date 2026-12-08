@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- App Store Connect へ提出する書き出し設定（xcodebuild -exportArchive に渡す）。teamID はアカウント取得後に入れる -->
+<!-- App Store Connect へ提出する書き出し設定（xcodebuild -exportArchive に渡す）。teamID は Apple Developer の Team ID -->
 <plist version="1.0">
 <dict>
     <key>method</key>
     <string>app-store-connect</string>
     <key>teamID</key>
-    <string>TEAM_ID_HERE</string>
+    <string>3Y95F95ZYQ</string>
     <key>signingStyle</key>
     <string>automatic</string>
     <key>uploadSymbols</key>

@@ -26,9 +26,9 @@ Apple Developer Program は契約・支払い済み。この一覧は「アカ�
 
 ## C. アカウント操作が要るので止めている所
 Apple ID でのサインインが必要なので、この環境ではやっていない。
-1. App Store Connect で、アプリの登録（名前・バンドルID・SKU）
-2. Xcode で Apple ID をサインインし、Team ID を取得 → `signing.xcconfig` と `ExportOptions.plist` の `TEAM_ID_HERE` を置き換える
-3. 証明書・プロビジョニングの作成（Xcode の「Automatically manage signing」で作れるならそれで）
+1. [x] App Store Connect で、アプリの登録（名前「ガトリングにゃん」・Apple ID 6844618516）
+2. [x] Team ID（3Y95F95ZYQ）を `signing.xcconfig` と `ExportOptions.plist` に入れた
+3. [ ] 証明書・プロビジョニングの作成（Xcode の「Automatically manage signing」で作れるならそれで）。Game Center を足したので、プロビジョニングを作り直す（Game Center の capability は App ID に有効化済み・リーダーボードは2つ作成済み）
 4. Xcode で Archive → App Store Connect へアップロード（または `xcodebuild -exportArchive`）
 5. TestFlight で内部テスト → 審査へ提出
 
