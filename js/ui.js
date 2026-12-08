@@ -971,15 +971,28 @@ function drawAimGuide(ctx, p) {
 
 // 終わりの画面（クリア／ゲームオーバー）。猫の絵は既存の絵を使う
 // 出現: 見出し → 結果の数字 → 数・記録 → ボタンの順に、イーズアウトで少しずつ出す
+// 結果の称号: 点数で段階を決める（表示用。点数の計算は変えない）
+function resultTitle(score) {
+  let t = CONFIG.result.titles[0];
+  for (const x of CONFIG.result.titles) if (score >= x.min) t = x;
+  return t;
+}
+
 function drawEnd(ctx, game, w, h) {
   ctx.save();
+  const R = CONFIG.result;
   const cleared = game.screen === 'clear';
-  const sec = Math.floor(game.time);
-  const mmss = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
   const now = performance.now();
-  // 出現の進み具合（0〜1）。delayMs だけ遅らせて、イーズアウトで出す
+  // 終わった時刻からの経過（ms）。出現・数え上げは全部これで決まる
   const endAt = game.endAt || 0;
-  const appear = (delayMs) => easeOut((now - endAt - delayMs) / CONFIG.ui.appearMs);
+  const elapsed = now - endAt;
+  // 出現の進み具合（0〜1）。delayMs だけ遅らせて、イーズアウトで出す
+  const appear = (delayMs) => easeOut((elapsed - delayMs) / CONFIG.ui.appearMs);
+  // 数え上げ: i 番目の項目は少しずつ遅らせて、0 から本当の値まで数える（最後は必ず本当の値）
+  const countStart = (i) => R.countStartMs + i * R.countStaggerMs;
+  const countEndMs = countStart(2) + R.countSec * 1000;
+  const countOf = (i, target) => Math.round(target * easeOut((elapsed - countStart(i)) / (R.countSec * 1000)));
+  const mmssOf = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
   // 出現の一区切り: 透明度を上げ、少し下から上がってくる
   const fadeIn = (e, fn) => {
     ctx.save();
@@ -988,14 +1001,18 @@ function drawEnd(ctx, game, w, h) {
     fn();
     ctx.restore();
   };
+  // 縦の間隔（画面が低いときは詰める）
+  const k = Math.min(1, h / 720);
 
   // 背景: クリアは紺に黄色い光、ゲームオーバーは落ち着いた暗い灰紺
   ctx.fillStyle = cleared ? 'rgba(14,16,46,0.9)' : 'rgba(8,8,18,0.92)';
   ctx.fillRect(0, 0, w, h);
 
-  // 猫の絵（クリアは通常の姿、ゲームオーバーは傾けて暗くして「やられた」感じ）
-  const s = Math.min(180, h * 0.22);
-  const top = h * 0.07;
+  // 猫の絵: クリアは大きく、光の中で通常の姿。ゲームオーバーは一回り小さく、傾けて暗い「やられ」の絵
+  // （やられ専用の絵が来るまで、仮に過熱の絵を使う）
+  const cap = cleared ? R.clearCatPx : R.overCatPx;
+  const s = Math.min(cap, h * 0.26);
+  const top = h * 0.04;
   const catCx = w / 2;
   const catCy = top + s / 2;
   if (cleared) {
@@ -1006,7 +1023,7 @@ function drawEnd(ctx, game, w, h) {
     ctx.fillRect(0, 0, w, h);
     drawCentered(ctx, PLAYER_IMAGES.base, catCx, catCy, s, s, appear(0), 0);
   } else {
-    drawCentered(ctx, PLAYER_IMAGES.base, catCx, catCy, s, s, 0.8 * appear(0), -0.45);
+    drawCentered(ctx, PLAYER_IMAGES.overheat, catCx, catCy, s, s, 0.8 * appear(0), -0.45);
   }
 
   // 見出し・ひとこと
@@ -1017,52 +1034,65 @@ function drawEnd(ctx, game, w, h) {
   });
   const line = cleared ? (game.bossDown ? 'ボスを倒した！' : '10分、生き残った！') : 'もう一度、がんばろう';
   fadeIn(appear(80), () => {
-    outlinedText(ctx, line, w / 2, headY + 46, `${FONT_BODY} 16px ${FONT_STACK}`, '#eef0fb', 'center');
+    outlinedText(ctx, line, w / 2, headY + 40 * k, `${FONT_BODY} 16px ${FONT_STACK}`, '#eef0fb', 'center');
   });
 
-  // 結果の数字（大きく・縁取り）
-  const scoreY = headY + 76;
-  fadeIn(appear(160), () => {
+  // 結果の数字（0 から数え上げる。最後は本当の値）
+  const scoreY = headY + 72 * k;
+  fadeIn(appear(R.countStartMs - 100), () => {
     outlinedText(ctx, 'スコア', w / 2, scoreY, `${FONT_BODY} 15px ${FONT_STACK}`, '#ccd3ee', 'center');
-    outlinedText(ctx, String(game.score()), w / 2, scoreY + 20, `${FONT_NUM} 52px ${FONT_STACK}`, '#ffffff', 'center');
+    outlinedText(ctx, String(countOf(0, game.score())), w / 2, scoreY + 20, `${FONT_NUM} 52px ${FONT_STACK}`, '#ffffff', 'center');
   });
 
-  // 撃破数・生きた時間（左右に並べる）
-  const statY = scoreY + 92;
-  fadeIn(appear(240), () => {
+  // 撃破数・生きた時間（左右に並べる。それぞれ少し遅れて数える）
+  const statY = scoreY + 84 * k;
+  fadeIn(appear(R.countStartMs + R.countStaggerMs - 100), () => {
+    const kills = countOf(1, game.enemies.kills);
+    const secs = countOf(2, Math.floor(game.time));
     for (const [cx, label, value] of [
-      [w / 2 - 110, '撃破', String(game.enemies.kills)],
-      [w / 2 + 110, '生きた時間', mmss],
+      [w / 2 - 110, '撃破', String(kills)],
+      [w / 2 + 110, '生きた時間', mmssOf(secs)],
     ]) {
       outlinedText(ctx, label, cx, statY, `${FONT_BODY} 14px ${FONT_STACK}`, '#ccd3ee', 'center');
       outlinedText(ctx, value, cx, statY + 18, `${FONT_NUM} 30px ${FONT_STACK}`, '#ffffff', 'center');
     }
   });
 
-  // 新記録（キラキラ・大）か、ハイスコア
-  const recY = statY + 66;
-  fadeIn(appear(320), () => {
+  // 数え終わってから: 称号（点数の段階）→ 新記録かハイスコア
+  const tier = resultTitle(game.score());
+  const tierY = statY + 56 * k;
+  const titleCol = cleared ? '#ffd34e' : '#c9d6ff';
+  fadeIn(appear(countEndMs), () => {
+    outlinedText(ctx, `「${tier.name}」`, w / 2, tierY, `${FONT_HEAD} 24px ${FONT_STACK}`, titleCol, 'center');
+  });
+  const recY = tierY + 34 * k;
+  fadeIn(appear(countEndMs + 120), () => {
     if (game.newRecord) {
-      outlinedText(ctx, '★ 新記録！', w / 2, recY, `${FONT_HEAD} 24px ${FONT_STACK}`, '#ffd34e', 'center');
+      outlinedText(ctx, '★ 新記録！', w / 2, recY, `${FONT_HEAD} 22px ${FONT_STACK}`, '#ffd34e', 'center');
     } else {
       outlinedText(ctx, `ハイスコア ${game.hiscore}`, w / 2, recY, `${FONT_BODY} 16px ${FONT_STACK}`, '#dde2f4', 'center');
     }
   });
-  // 大のキラキラ: 新記録の時は記録の文字、クリアの時は見出しの上から（一度だけ）
-  if ((game.newRecord || cleared) && !game.endFxSpawned) {
+  // 大のキラキラ: 数え終わった瞬間に一度だけ（新記録は記録の文字、クリアは称号の上から）
+  if (elapsed >= countEndMs && (game.newRecord || cleared) && !game.endFxSpawned) {
     if (game.newRecord) Feedback.celebrate(w / 2, recY + 12);
-    else Feedback.celebrate(w / 2, headY + 20);
+    else Feedback.celebrate(w / 2, tierY - 14);
     game.endFxSpawned = true;
   }
   Feedback.drawSparks(ctx);
 
-  // ボタン: もう1回が主（黄色）、タイトルへ戻るは副。押し感は今のまま
-  game.buttons = buttonLayout(w, h, [
-    { label: 'もう1回', action: 'start', primary: true },
-    { label: 'LINEスタンプ作者ページ（仮）', action: 'line' },
-    { label: 'タイトルへ戻る', action: 'title' },
-  ], recY + 44);
-  ctx.globalAlpha = appear(400);
+  // ボタン: 数え終わってから出す（押し感・3Dの見た目は今のまま）。出るまでは押せない
+  const btnMs = countEndMs + 200;
+  if (elapsed >= btnMs) {
+    game.buttons = buttonLayout(w, h, [
+      { label: 'もう1回', action: 'start', primary: true },
+      { label: 'LINEスタンプ作者ページ（仮）', action: 'line' },
+      { label: 'タイトルへ戻る', action: 'title' },
+    ], recY + 30 * k);
+  } else {
+    game.buttons = [];
+  }
+  ctx.globalAlpha = appear(btnMs);
   for (const b of game.buttons) drawButton(ctx, b);
   ctx.restore();
 }

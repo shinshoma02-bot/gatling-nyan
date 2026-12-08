@@ -92,6 +92,8 @@ function check(name, ok, detail = '') {
   await page.screenshot({ path: path.join(outDir, 'm5-over.png') });
 
   // もう一度（ボタン）で、新しいプレイが始まる
+  // ボタンは数え上げが終わってから出る（tests/result.js で確認）ので、出るまで待つ
+  await page.waitForFunction(() => game.buttons.some((b) => b.action === 'start'), null, { timeout: 5000 });
   const again = await page.evaluate(() => game.buttons.find((b) => b.action === 'start'));
   await page.mouse.click(again.x + again.w / 2, again.y + again.h / 2);
   check('もう一度で新しいプレイ', (await page.evaluate(() => game.screen === 'play' && game.time === 0)));
