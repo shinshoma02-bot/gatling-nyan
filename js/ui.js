@@ -405,7 +405,15 @@ function drawHud(ctx, game, w, h) {
 const BTN_COLORS = {
   primary: { top: '#ffd34e', lip: '#b9770e', text: '#2a1600', stroke: '#fff6d0' },
   normal: { top: '#3c4466', lip: '#232943', text: '#ffffff', stroke: '#07080f' },
+  // 押せない（無効）: 立体感を落として灰色・文字もくすませる
+  disabled: { top: '#4a4d57', lip: null, text: '#9a9ea8', stroke: null },
 };
+
+// LINEスタンプのボタン（タイトル・結果で共通）。無効のときは押せない・灰色
+function lineButton() {
+  const L = CONFIG.line;
+  return { label: L.enabled ? L.enabledLabel : L.disabledLabel, action: 'line', disabled: !L.enabled };
+}
 const BTN_FONT = `${FONT_BODY} 18px ${FONT_STACK}`;
 
 // 押した直後の沈み具合: 1（いちばん沈む）→ 0（元の高さ）。押してから pressMs で0になる
@@ -417,6 +425,22 @@ function pressAmount(pressedAt) {
 
 // 立体のボタン: 下に厚み（縁）があり、押すと上の面が縁の上まで沈む。文字は縁取りして読みやすく
 function drawButton(ctx, b) {
+  // 押せないボタン: 厚み・白い縁・沈みをなくし、灰色の平らな面にする
+  if (b.disabled) {
+    const c = BTN_COLORS.disabled;
+    ctx.save();
+    ctx.fillStyle = c.top;
+    ctx.beginPath();
+    ctx.roundRect(b.x, b.y, b.w, b.h, 12);
+    ctx.fill();
+    ctx.font = BTN_FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = c.text;
+    ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2);
+    ctx.restore();
+    return;
+  }
   const c = b.primary ? BTN_COLORS.primary : BTN_COLORS.normal;
   const d = CONFIG.ui.btnDepth;
   const sink = d * pressAmount(b.pressedAt);
@@ -916,7 +940,7 @@ function drawTitle(ctx, game, w, h) {
   ctx.globalAlpha = textA;
   game.buttons = t >= titleIntroEnd() ? buttonLayout(w, h, [
     { label: 'はじめる', action: 'start', primary: true },
-    { label: 'LINEスタンプ作者ページ（仮）', action: 'line' },
+    lineButton(),
     { label: `音: ${Sound.enabled ? 'ON' : 'OFF'}`, action: 'sound' },
   ], L.buttonsY) : [];
   for (const b of game.buttons) {
@@ -1091,7 +1115,7 @@ function drawEnd(ctx, game, w, h) {
   if (elapsed >= btnMs) {
     game.buttons = buttonLayout(w, h, [
       { label: 'もう1回', action: 'start', primary: true },
-      { label: 'LINEスタンプ作者ページ（仮）', action: 'line' },
+      lineButton(),
       { label: 'タイトルへ戻る', action: 'title' },
     ], recY + 30 * k);
   } else {

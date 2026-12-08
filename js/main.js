@@ -340,12 +340,14 @@ function openExternal(url) {
 }
 
 function doAction(action) {
-  // 押した反応（ボタンが沈む）。音は、動作のあと（音をOFFにしたときは鳴らない）
+  // 押せないボタン（無効）は、押しても何も起きない（沈みも音もなし）
   const b = game.buttons.find((r) => r.action === action);
+  if (b && b.disabled) return;
+  // 押した反応（ボタンが沈む）。音は、動作のあと（音をOFFにしたときは鳴らない）
   if (b) b.pressedAt = performance.now();
   if (action === 'start') game.start();
   else if (action === 'title') { game.screen = 'title'; game.titleT = 0; }
-  else if (action === 'line') openExternal(CONFIG.lineUrl);
+  else if (action === 'line') openExternal(CONFIG.line.url);
   else if (action === 'sound') Sound.enabled = !Sound.enabled;
   Sound.play('click');
 }

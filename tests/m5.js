@@ -32,12 +32,15 @@ function check(name, ok, detail = '') {
   // 登場が終わって、ボタンが出るまで待つ（登場中のタップはスキップになるため）
   await page.waitForFunction(() => game.buttons.length > 0, null, { timeout: 8000 });
 
-  // 「LINEスタンプ作者ページ」を押すと、作者ページが新しいタブで開く
+  // LINEスタンプは「近日公開」: 押せない（無効）。押しても作者ページは開かない
   const btn = await page.evaluate(() => game.buttons.find((b) => b.action === 'line'));
-  const popupPromise = page.waitForEvent('popup', { timeout: 3000 }).catch(() => null);
+  check('LINEボタンは「近日公開」で無効', !!btn && btn.disabled === true && btn.label === 'LINEスタンプ近日公開', btn ? btn.label : 'no button');
+  const popupPromise = page.waitForEvent('popup', { timeout: 1500 }).catch(() => null);
   await page.mouse.click(btn.x + btn.w / 2, btn.y + btn.h / 2);
   const popup = await popupPromise;
-  check('タイトルのLINEボタンで作者ページが開く', !!popup && popup.url().startsWith(LINE), popup ? popup.url() : 'no popup');
+  check('無効のLINEボタンを押しても何も開かない', !popup, popup ? popup.url() : '');
+  const stillTitle = await page.evaluate(() => game.screen === 'title' && game.buttons.find((b) => b.action === 'line').pressedAt === undefined);
+  check('無効のLINEボタンは沈まない・画面も変わらない', stillTitle);
   if (popup) await popup.close();
 
   // 「はじめる」を押すとプレイが始まる
