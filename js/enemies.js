@@ -364,6 +364,12 @@ class EnemyManager {
       : this.placeNear(player, stage, s.minDist, s.maxDist, CONFIG.enemies[kind].radius);
     if (!p) return;
     const e = kind === 'boss' ? new Boss(p.x, p.y) : new Rat(p.x, p.y, kind);
+    // エンドレスでは、雑魚の体力が少しずつ上がる（素の数値は変えない。ボスは対象外）
+    if (kind !== 'boss' && game.endless) {
+      const m = endlessHpMul();
+      e.hp *= m;
+      e.maxHp *= m;
+    }
     this.list.push(e);
     this.log.push({ t: +t.toFixed(2), kind });
   }

@@ -24,6 +24,12 @@ const game = {
   eventTimer: 0,     // 次のイベントまでの時間（秒）
   eventBanner: null, // 始まりの帯 { kind, t }
   spawnRate: 1,      // 敵の出現の速さの倍率（ステージ・イベント）
+  endless: false,    // エンドレス（クリア後に続けている）
+  endlessRun: false, // このプレイでエンドレスに入ったか（結果の表示に使う）
+  endlessT: 0,       // エンドレスで続けている時間（秒）
+  clearedOnce: false,// 一度クリアしたか（クリアの点は、続けても残る）
+  earned: 0,         // 今の結果で増えたおやつポイント
+  pointsCounted: 0,  // このプレイで、おやつポイントに数え終わった経験値（重ねて数えない）
   titleCat: new Player(0, 0),
   buttons: [],       // 画面のボタン（画面座標の矩形）
   get over() { return this.screen === 'over'; },
@@ -96,7 +102,7 @@ const game = {
     const S = CONFIG.score;
     let s = this.enemies.kills * S.kill + Math.floor(this.totalXp) * S.xp;
     if (this.bossDown) s += S.boss;
-    if (this.screen === 'clear') s += S.clear;
+    if (this.screen === 'clear' || this.clearedOnce) s += S.clear;
     return s;
   },
 
@@ -137,6 +143,11 @@ function loadSave() {
     s.unlocked[id] = !!s.unlocked[id];
   });
   if (!s.unlocked[s.selected]) s.selected = STAGE_IDS[0];
+  // おやつポイント・永続強化・エンドレスの最長（古い保存には無いので、ここで足す）
+  s.points = Number(s.points) || 0;
+  s.perm = s.perm || {};
+  for (const id of PERM_IDS) s.perm[id] = Math.min(CONFIG.perm.maxLevel, Math.max(0, Number(s.perm[id]) || 0));
+  s.endless = s.endless || {};
   return s;
 }
 
@@ -188,6 +199,15 @@ function newRun() {
   game.bossDownT = 0;   // ボスを倒してからの時間（クリア画面までの待ち）
   game.lastShots = 0;
   game.lastOverheats = 0;
+  // 体力: 素の体力＋永続強化（体力アップの分）
+  game.player.maxHp = CONFIG.player.hp + permFx().hp;
+  game.player.hp = game.player.maxHp;
+  game.endless = false;
+  game.endlessRun = false;
+  game.endlessT = 0;
+  game.clearedOnce = false;
+  game.earned = 0;
+  game.pointsCounted = 0;
   game.lastHp = game.player.hp;
   game.buttons = [];
   game.ended = false;
@@ -208,6 +228,7 @@ function randBetween(a, b) {
 const EVENT_KINDS = ['rush', 'treat', 'captain'];
 function updateEvents(dt) {
   const E = CONFIG.events;
+  if (game.endless) game.endlessT += dt;
   if (game.eventBanner) {
     game.eventBanner.t += dt;
     if (game.eventBanner.t > E.bannerSec) game.eventBanner = null;
@@ -226,7 +247,7 @@ function updateEvents(dt) {
     }
   }
   const rush = game.event && game.event.kind === 'rush' ? E.rush.spawnMul : 1;
-  game.spawnRate = stageCfg(game.stageId).spawnMul * rush;
+  game.spawnRate = stageCfg(game.stageId).spawnMul * rush * endlessSpawnMul();
 }
 
 function startEvent(kind) {
@@ -310,7 +331,7 @@ function update(dt) {
   game.snacks = game.snacks.filter((s) => !s.dead);
 
   // BGM: ボスがいる間はボス曲、いなくなったら（撃破後）止めてクリア画面へ
-  Bgm.setMode(game.bossDown ? null : (game.enemies.list.some((e) => e.kind === 'boss') ? 'boss' : 'main'));
+  Bgm.setMode(game.bossDown && !game.endless ? null : (game.enemies.list.some((e) => e.kind === 'boss') ? 'boss' : 'main'));
 
   // 5. 体力の減りと、レベルアップ・終わりの判定
   if (p.hp < game.lastHp) { Sound.play('hurt'); Feedback.hurt(); p.hurt(); }
@@ -324,7 +345,8 @@ function update(dt) {
   }
   // ボス撃破の後は、スロー（0.4秒）の間だけ待ってからクリア画面へ（破裂とスローが見えるように）
   if (game.bossDown) game.bossDownT += dt;
-  if ((game.bossDown && game.bossDownT >= CONFIG.feedback.large.slowSec) || game.time >= CONFIG.timeLimit) {
+  // エンドレス中は、ボス撃破・10分では終わらない（体力0で終わる）
+  if (!game.endless && ((game.bossDown && game.bossDownT >= CONFIG.feedback.large.slowSec) || game.time >= CONFIG.timeLimit)) {
     endRun('clear');
     return;
   }
@@ -359,6 +381,7 @@ function manualAimFrom(p) {
 
 // プレイの終わり（'over' = 体力0、'clear' = ボス撃破か10分生き残り）
 function endRun(kind) {
+  if (kind === 'clear') game.clearedOnce = true;
   game.screen = kind;
   game.buttons = [];
   // 新記録かどうかは、保存する前の記録と比べて決める
@@ -370,6 +393,16 @@ function endRun(kind) {
     game.hiscore = game.score();
     game.save.hi[game.stageId] = game.hiscore;
   }
+  // おやつポイント: 拾った経験値のおやつの分を、まだ数えていない分だけ貯める（続けても二重に数えない）
+  const total = Math.floor(game.totalXp);
+  game.earned = Math.max(0, total - game.pointsCounted) * CONFIG.points.perXp;
+  game.pointsCounted = total;
+  game.save.points += game.earned;
+  // エンドレスの最長生存時間（ステージごと）
+  if (game.endlessRun) {
+    const sec = Math.floor(game.endlessT);
+    game.save.endless[game.stageId] = Math.max(game.save.endless[game.stageId] || 0, sec);
+  }
   if (kind === 'clear') {
     // クリアで、このステージを「クリア済み」にして、次のステージを開く
     game.save.cleared[game.stageId] = true;
@@ -378,6 +411,18 @@ function endRun(kind) {
   }
   writeSave();
   Sound.play(kind === 'clear' ? 'clear' : 'over');
+}
+
+// クリア後の「エンドレスで続ける」: 同じ場で、敵が少しずつ強くなりながら続ける
+function startEndless() {
+  game.endless = true;
+  game.endlessRun = true;
+  game.endlessT = 0;
+  game.screen = 'play';
+  game.buttons = [];
+  game.endFxSpawned = false;
+  Bgm.setMode('main');
+  Sound.play('click');
 }
 
 function loadHiscore() {
@@ -423,6 +468,10 @@ function cameraOrigin() {
 
 function render() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (game.screen === 'shop') {
+    drawShop(ctx, game, screenW, screenH);
+    return;
+  }
   if (game.screen === 'title') {
     drawTitle(ctx, game, screenW, screenH);
     return;
@@ -486,6 +535,10 @@ function doAction(action) {
   else if (action === 'title') { game.screen = 'title'; game.titleT = 0; }
   else if (action === 'line') openExternal(CONFIG.line.url);
   else if (action === 'sound') Sound.enabled = !Sound.enabled;
+  else if (action === 'shop') game.screen = 'shop';
+  else if (action === 'shopBack') { game.screen = 'title'; game.titleT = titleIntroEnd(); }
+  else if (action === 'endless') startEndless();
+  else if (action.startsWith('buy:')) buyPerm(action.slice(4));
   else if (action === 'stage') {
     // ステージは、解放済みのものだけを順に選ぶ
     const open = CONFIG.stages.filter((s) => game.save.unlocked[s.id]);

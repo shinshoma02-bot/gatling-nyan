@@ -224,6 +224,22 @@ const CONFIG = {
     size: 34,              // 絵（コード描画）の長さ
   },
 
+  // おやつポイント: 拾った経験値のおやつ 1 につき、このポイント（仮）
+  points: { perXp: 1 },
+
+  // 永続強化（おやつポイントで買う。買った分は次のプレイからずっと効く。素の数値は変えない）
+  perm: {
+    maxLevel: 5,
+    boots:  { name: '肉球ブーツ', desc: '移動が速くなる', per: 0.04, base: 60, growth: 1.8 },          // 1段階で移動速度 +4%
+    cool:   { name: '冷却性能', desc: 'オーバーヒートの回復が速くなる', per: 0.06, base: 60, growth: 1.8 }, // 冷却時間 −6%
+    bullet: { name: '強い毛玉', desc: '毛玉の威力が上がる', per: 0.05, base: 80, growth: 1.8 },        // 威力 +5%
+    magnet: { name: 'おやつ磁石', desc: 'おやつを引き寄せる範囲が広がる', per: 6, base: 50, growth: 1.7 }, // 範囲 +6
+    hp:     { name: '体力アップ', desc: '最大体力が増える', per: 5, base: 70, growth: 1.8 },          // 最大体力 +5
+  },
+
+  // エンドレス（クリア後も続けられる）。rampSec ごとに、敵の出現が増え、体力が上がる（仮）
+  endless: { rampSec: 60, spawnPerStep: 0.15, hpPerStep: 0.10 },
+
   // レベルアップ（必要な経験値: 1→2 は first、以降は step ずつ増える）
   xp: { first: 5, step: 3 },
 

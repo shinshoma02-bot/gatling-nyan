@@ -3,14 +3,15 @@
 function upgradeEffects(n) {
   const U = CONFIG.upgrades;
   const c = (id) => n[id] || 0;
+  const P = permFx();   // 永続強化（買った分だけ上乗せ）
   return {
     rateAdd: c('rate') * U.rate.add,
     coolAfterAdd: c('cool') * U.cool.addSec,
     coolSubSec: c('cool') * U.cool.subSec,
     sizeMul: Math.pow(U.size.mul, c('size')) * (c('giant') ? U.giant.sizeMul : 1),
-    dmgMul: c('giant') ? U.giant.dmgMul : 1,
-    bootsMul: 1 + c('boots') * U.boots.add,
-    magnet: CONFIG.player.magnetRange + c('magnet') * U.magnet.add,
+    dmgMul: (c('giant') ? U.giant.dmgMul : 1) * P.bullet,
+    bootsMul: (1 + c('boots') * U.boots.add) * P.boots,
+    magnet: CONFIG.player.magnetRange + c('magnet') * U.magnet.add + P.magnet,
     pierce: c('long') ? U.long.pierce : 0,
     chainMul: c('static') ? U.static.chainMul : 0,
     chainRange: U.static.chainRange,
@@ -76,7 +77,7 @@ class Gatling {
   }
   overheatLength() {
     const fx = upgradeEffects(this.n);
-    return Math.max(CONFIG.upgrades.cool.minOverheatSec, CONFIG.gatling.overheatSec - fx.coolSubSec);
+    return Math.max(CONFIG.upgrades.cool.minOverheatSec, CONFIG.gatling.overheatSec - fx.coolSubSec) * permFx().cool;
   }
 
   // target: 最寄りの敵（なければ null）。origin: 猫の位置。bullets: 毛玉の配列

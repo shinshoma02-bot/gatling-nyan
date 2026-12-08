@@ -37,7 +37,9 @@ function check(name, ok, detail = '') {
     check(`${kind}: ボタンは数え終わるまで出ない`, early.btn === 0, `buttons=${early.btn}`);
     await page.waitForTimeout(1900);
     const done = await page.evaluate(() => ({ btn: game.buttons.length, score: game.score(), hi: game.hiscore }));
-    check(`${kind}: 数え終わるとボタンが出る`, done.btn === 3, `buttons=${done.btn}`);
+    // クリアは「エンドレスで続ける」「おわる」の2つ。ゲームオーバーは3つ
+    const want = kind === 'clear' ? 2 : 3;
+    check(`${kind}: 数え終わるとボタンが出る`, done.btn === want, `buttons=${done.btn}`);
     check(`${kind}: 点数は計算どおり`, done.score === (kind === 'clear' ? 137 * 10 + 260 + 500 + 1000 : 137 * 10 + 260),
       `score=${done.score}`);
     const el = await page.$('#game');

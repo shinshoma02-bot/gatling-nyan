@@ -314,7 +314,7 @@ function drawHud(ctx, game, w, h) {
   hudPanel(ctx, w - 240, 6, 234, 74);
 
   // 残り時間（10:00から減る）
-  const left = Math.max(0, Math.ceil(CONFIG.timeLimit - game.time));
+  const left = game.endless ? Math.floor(game.endlessT) : Math.max(0, Math.ceil(CONFIG.timeLimit - game.time));
   const mm = String(Math.floor(left / 60)).padStart(2, '0');
   const ss = String(left % 60).padStart(2, '0');
   outlinedText(ctx, `${mm}:${ss}`, 16, 12, `${FONT_NUM} 22px ${FONT_STACK}`);
@@ -473,6 +473,57 @@ function drawButton(ctx, b) {
 }
 
 // ボタンを縦に並べた配置（中央寄せ）
+// 秒を mm:ss にする（結果・タイトルで使う）
+function mmssOf(sec) {
+  return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+}
+
+// 強化画面: おやつポイントで、永続強化を買う（段階は5まで。買った分は次のプレイから効く）
+function drawShop(ctx, game, w, h) {
+  drawTitleBackground(ctx, w, h);
+  const C = CONFIG.perm;
+  const bw = Math.min(560, w * 0.92);
+  const x0 = (w - bw) / 2;
+  text(ctx, `おやつポイント ${game.save.points}`, w / 2, h * 0.12, `${FONT_BODY} 20px ${FONT_STACK}`, '#ffe9a8', 'center');
+  text(ctx, '買った強化は、次のプレイからずっと効きます', w / 2, h * 0.12 + 26, `${FONT_BODY} 12px ${FONT_STACK}`, '#cfd6f0', 'center');
+  const rowH = 66;
+  const gap = 10;
+  const y0 = h * 0.2;
+  game.buttons = [];
+  PERM_IDS.forEach((id, i) => {
+    const y = y0 + i * (rowH + gap);
+    const lv = game.save.perm[id] || 0;
+    const max = lv >= C.maxLevel;
+    const price = max ? 0 : permPrice(id, lv);
+    // 行の板
+    ctx.save();
+    ctx.fillStyle = 'rgba(12,10,28,0.78)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.beginPath();
+    ctx.roundRect(x0, y, bw, rowH, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    text(ctx, C[id].name, x0 + 18, y + 24, `${FONT_HEAD} 17px ${FONT_STACK}`, '#ffffff', 'left');
+    text(ctx, C[id].desc, x0 + 18, y + 44, `${FONT_BODY} 12px ${FONT_STACK}`, '#cfd6f0', 'left');
+    // 段階（5つの四角。買った分が塗られる）
+    for (let n = 0; n < C.maxLevel; n++) {
+      ctx.fillStyle = n < lv ? '#ffd34e' : 'rgba(255,255,255,0.2)';
+      ctx.fillRect(x0 + 18 + n * 16, y + 52, 11, 7);
+    }
+    // 買うボタン（右）。段階が最大か、ポイントが足りないときは押せない
+    game.buttons.push({
+      x: x0 + bw - 150, y: y + 13, w: 132, h: 40,
+      label: max ? 'MAX' : `${price}pt`,
+      action: `buy:${id}`,
+      disabled: max || game.save.points < price,
+    });
+  });
+  const backY = y0 + PERM_IDS.length * (rowH + gap) + 12;
+  game.buttons.push({ x: (w - 200) / 2, y: backY, w: 200, h: 48, label: 'もどる', action: 'shopBack' });
+  for (const b of game.buttons) drawButton(ctx, b);
+}
+
 // ランダムイベントの帯（始まりの2秒）と、残り時間の札（イベント中）
 function drawEventHud(ctx, game, w, h) {
   const E = CONFIG.events;
@@ -983,35 +1034,39 @@ function drawTitle(ctx, game, w, h) {
   const textA = easeOut((t - land) / T.textFadeSec);
   ctx.globalAlpha = textA;
   text(ctx, 'ガトリングを担いだマンチカンの2Dサバイバル', w / 2, L.subY, `${FONT_BODY} 14px ${FONT_STACK}`, '#ddd', 'center');
-  text(ctx, `ハイスコア ${game.hiscore}`, w / 2, L.hiscoreY, `${FONT_BODY} 14px ${FONT_STACK}`, '#fff', 'center');
+  text(ctx, `ハイスコア ${game.hiscore}　おやつポイント ${game.save.points}`, w / 2, L.hiscoreY, `${FONT_BODY} 14px ${FONT_STACK}`, '#fff', 'center');
   // 解放のヒント: 次のステージが、どれをクリアすれば開くか
   const lockedI = STAGE_IDS.findIndex((id) => !game.save.unlocked[id]);
   if (lockedI > 0) {
     const prev = stageCfg(STAGE_IDS[lockedI - 1]).name;
     const next = stageCfg(STAGE_IDS[lockedI]).name;
     // ボタンの列（ステージ・音）の下に置く（猫の絵とは重ならない場所）
-    const hintY = L.buttonsY + 2 * (48 + 14) + 48 + 18;
+    const hintY = L.buttonsY + 124 + 48 + 18;
     text(ctx, `「${prev}」をクリアで「${next}」が開く`, w / 2, hintY, `${FONT_BODY} 12px ${FONT_STACK}`, '#aab', 'center');
+  }
+  // エンドレスの最長生存時間（このステージ）
+  const bestSec = game.save.endless[game.stageId] || 0;
+  if (bestSec > 0) {
+    text(ctx, `エンドレス最長 ${mmssOf(bestSec)}`, w / 2, L.buttonsY + 124 + 48 + 18 + (lockedI > 0 ? 16 : 0), `${FONT_BODY} 12px ${FONT_STACK}`, '#aab', 'center');
   }
   ctx.globalAlpha = 1;
 
   // ボタン（猫の下）。登場が終わるまでは出さず、押せない（その間のタップはスキップになる）
   ctx.globalAlpha = textA;
-  // 3行目は「ステージ」と「音」を半分ずつ並べる（縦の長さは2行ぶんのまま）
+  // ボタン: 1行目「はじめる」、2行目「強化」と「ステージ」（半分ずつ）、3行目 LINE。音は右上の角
   if (t >= titleIntroEnd()) {
     const open = STAGE_IDS.filter((id) => game.save.unlocked[id]);
     const cur = stageCfg(game.stageId).name;
     const bw = Math.min(280, w * 0.8);
     const half = (bw - 14) / 2;
     const x0 = (w - bw) / 2;
-    const yRow = L.buttonsY + 2 * (48 + 14);
+    const row2 = L.buttonsY + 62;
     game.buttons = [
-      ...buttonLayout(w, h, [
-        { label: 'はじめる', action: 'start', primary: true },
-        lineButton(),
-      ], L.buttonsY),
-      { x: x0, y: yRow, w: half, h: 48, label: open.length > 1 ? `${cur} ▶` : cur, action: 'stage', disabled: open.length < 2 },
-      { x: x0 + half + 14, y: yRow, w: half, h: 48, label: `音: ${Sound.enabled ? 'ON' : 'OFF'}`, action: 'sound' },
+      ...buttonLayout(w, h, [{ label: 'はじめる', action: 'start', primary: true }], L.buttonsY),
+      { x: x0, y: row2, w: half, h: 48, label: '強化', action: 'shop' },
+      { x: x0 + half + 14, y: row2, w: half, h: 48, label: open.length > 1 ? `${cur} ▶` : cur, action: 'stage', disabled: open.length < 2 },
+      ...buttonLayout(w, h, [lineButton()], L.buttonsY + 124),
+      { x: w - 124, y: 12, w: 112, h: 36, label: `音: ${Sound.enabled ? 'ON' : 'OFF'}`, action: 'sound' },
     ];
   } else {
     game.buttons = [];
@@ -1100,7 +1155,6 @@ function drawEnd(ctx, game, w, h) {
   const countStart = (i) => R.countStartMs + i * R.countStaggerMs;
   const countEndMs = countStart(2) + R.countSec * 1000;
   const countOf = (i, target) => Math.round(target * easeOut((elapsed - countStart(i)) / (R.countSec * 1000)));
-  const mmssOf = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
   // 出現の一区切り: 透明度を上げ、少し下から上がってくる
   const fadeIn = (e, fn) => {
     ctx.save();
@@ -1181,6 +1235,15 @@ function drawEnd(ctx, game, w, h) {
       outlinedText(ctx, `ハイスコア ${game.hiscore}`, w / 2, recY, `${FONT_BODY} 16px ${FONT_STACK}`, '#dde2f4', 'center');
     }
   });
+  // おやつポイントの獲得と、エンドレスの記録（記録の行の下）
+  const infoY = recY + 24 * k;
+  fadeIn(appear(countEndMs + 200), () => {
+    let info = `おやつポイント +${game.earned}`;
+    if (game.endlessRun) {
+      info += `　エンドレス ${mmssOf(Math.floor(game.endlessT))}（最長 ${mmssOf(game.save.endless[game.stageId] || 0)}）`;
+    }
+    outlinedText(ctx, info, w / 2, infoY, `${FONT_BODY} 13px ${FONT_STACK}`, '#ffe9a8', 'center');
+  });
   // 大のキラキラ: 数え終わった瞬間に一度だけ（新記録は記録の文字、クリアは称号の上から）
   if (elapsed >= countEndMs && (game.newRecord || cleared) && !game.endFxSpawned) {
     if (game.newRecord) Feedback.celebrate(w / 2, recY + 12);
@@ -1192,11 +1255,17 @@ function drawEnd(ctx, game, w, h) {
   // ボタン: 数え終わってから出す（押し感・3Dの見た目は今のまま）。出るまでは押せない
   const btnMs = countEndMs + 200;
   if (elapsed >= btnMs) {
-    game.buttons = buttonLayout(w, h, [
-      { label: 'もう1回', action: 'start', primary: true },
-      lineButton(),
-      { label: 'タイトルへ戻る', action: 'title' },
-    ], recY + 30 * k);
+    const btnY = infoY + 26 * k;
+    game.buttons = cleared
+      ? buttonLayout(w, h, [
+        { label: 'エンドレスで続ける', action: 'endless', primary: true },
+        { label: 'おわる', action: 'title' },
+      ], btnY)
+      : buttonLayout(w, h, [
+        { label: 'もう1回', action: 'start', primary: true },
+        lineButton(),
+        { label: 'タイトルへ戻る', action: 'title' },
+      ], btnY);
   } else {
     game.buttons = [];
   }
