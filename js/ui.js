@@ -660,6 +660,36 @@ const TITLE_IMAGES = {
 };
 const TITLE_TELOP_RATIO = 640 / 1600;
 
+// テロップの絵の左右の端を、やわらかく薄くする（絵そのものは変えない）。
+// 絵の左端の爆発と右端のヒゲは、もとの画像の枠で切れている。その切り口を、端へ向けて消すことで目立たなくする。
+// 読み込めたら一度だけ作る（読めない間は、もとの絵をそのまま使う）
+const TELOP_EDGE_FADE = 0.08;   // 左右それぞれ、絵の幅の何割を薄くするか
+let TELOP_SOFT = null;
+function telopSource() {
+  if (TELOP_SOFT) return TELOP_SOFT;
+  const img = TITLE_IMAGES.telop;
+  if (!img || !img.complete || !img.naturalWidth) return img;
+  const cv = document.createElement('canvas');
+  cv.width = img.naturalWidth;
+  cv.height = img.naturalHeight;
+  const g = cv.getContext('2d');
+  g.drawImage(img, 0, 0);
+  // 絵の全体を覆う一枚のグラデーションで、端だけ消す（中央は残す）。
+  // 「destination-in」は塗った外側を透明にするので、端だけを塗るとロゴ全体が消えてしまう
+  const f = TELOP_EDGE_FADE;
+  const mask = g.createLinearGradient(0, 0, cv.width, 0);
+  mask.addColorStop(0, 'rgba(0,0,0,0)');
+  mask.addColorStop(f, 'rgba(0,0,0,1)');
+  mask.addColorStop(1 - f, 'rgba(0,0,0,1)');
+  mask.addColorStop(1, 'rgba(0,0,0,0)');
+  g.globalCompositeOperation = 'destination-in';
+  g.fillStyle = mask;
+  g.fillRect(0, 0, cv.width, cv.height);
+  g.globalCompositeOperation = 'source-over';
+  TELOP_SOFT = cv;
+  return cv;
+}
+
 // 画面の配置（テロップ・キービジュアル・文字・ボタン）。画面の大きさから計算する
 function titleLayout(w, h) {
   const tw = Math.min(w * 0.9, 560, h * 0.5);
@@ -1049,7 +1079,7 @@ function drawTitle(ctx, game, w, h) {
       }
       const tw = L.telop.w * scale;
       const th = L.telop.h * scale;
-      drawCentered(ctx, TITLE_IMAGES.telop, tp.x, tp.y + by, tw, th, 1);
+      drawCentered(ctx, telopSource(), tp.x, tp.y + by, tw, th, 1);
       // たまに、光がスッと左から右へ流れる（テロップの中だけ）
       if (ls >= T.bounceSec) {
         const cyc = (ls - T.bounceSec) % T.sweepEverySec;
@@ -1076,7 +1106,7 @@ function drawTitle(ctx, game, w, h) {
       // 飛翔中: 同じテロップを、ぼかしながら奥→手前へ（ぼかすと、速く飛んでいるように見える）
       ctx.save();
       ctx.filter = `blur(${tp.blur.toFixed(2)}px)`;
-      drawCentered(ctx, TITLE_IMAGES.telop, tp.x, tp.y, L.telop.w * tp.scale, L.telop.h * tp.scale, Math.min(1, tp.p * 6));
+      drawCentered(ctx, telopSource(), tp.x, tp.y, L.telop.w * tp.scale, L.telop.h * tp.scale, Math.min(1, tp.p * 6));
       ctx.restore();
     }
   }
