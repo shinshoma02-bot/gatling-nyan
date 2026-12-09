@@ -18,6 +18,7 @@ class Input {
     this.stickR = null;             // 右スティック（射撃・ねらい・ツインのみ）を押している指・マウス { id, x, y }
     this.fireBtn = null;            // 発射ボタン（操作方法 auto）を押している指・マウス { id }
     this.scale = 1;                 // ボタンの大きさ（設定の小・中・大。土台の半径に掛ける）
+    this.canvas = canvas;           // 判定は、描いているキャンバスの大きさに合わせる（安全領域で縮んでいても、ずれないように）
 
     // ウィンドウから離れたら、押しっぱなし扱いを解除
     window.addEventListener('blur', () => {
@@ -68,7 +69,7 @@ class Input {
   }
 
   // スティックの位置（画面の左下・右下に固定）。土台の半径 R、判定の半径 hitR（CSSピクセル）
-  layout(w = window.innerWidth, h = window.innerHeight) {
+  layout(w = this.canvas.clientWidth, h = this.canvas.clientHeight) {
     const R = Input.STICK_RADIUS * this.scale;
     const m = Input.STICK_MARGIN;
     return {
@@ -1293,6 +1294,17 @@ function resultTitle(score) {
   return t;
 }
 
+// 終わりの画面のボタン。縦長は縦に並べる（今まで通り）。横長は、高さが足りないので一列に並べて、画面の外へ出ないようにする
+function endButtonLayout(w, h, items, y0) {
+  if (w <= h) return buttonLayout(w, h, items, y0);
+  const gap = 14;
+  const n = items.length;
+  const bw = Math.min(260, (w * 0.92 - gap * (n - 1)) / n);
+  const total = bw * n + gap * (n - 1);
+  const x0 = (w - total) / 2;
+  return items.map((it, i) => ({ x: x0 + i * (bw + gap), y: y0, w: bw, h: 48, ...it }));
+}
+
 function drawEnd(ctx, game, w, h) {
   ctx.save();
   const R = CONFIG.result;
@@ -1409,11 +1421,11 @@ function drawEnd(ctx, game, w, h) {
   if (elapsed >= btnMs) {
     const btnY = infoY + 26 * k;
     game.buttons = cleared
-      ? buttonLayout(w, h, [
+      ? endButtonLayout(w, h, [
         { label: 'エンドレスで続ける', action: 'endless', primary: true },
         { label: 'おわる', action: 'title' },
       ], btnY)
-      : buttonLayout(w, h, [
+      : endButtonLayout(w, h, [
         { label: 'もう1回', action: 'start', primary: true },
         lineButton(),
         { label: 'タイトルへ戻る', action: 'title' },
@@ -1566,7 +1578,8 @@ const Sound = {
 // ---- ポーズ ----
 // プレイ中の右上（スコアの板の下）のポーズボタン。スティック・発射ボタンとは重ならない
 function pauseButtonRect(w) {
-  return { x: w - 6 - 76, y: 86, w: 76, h: 36, label: 'ポーズ', action: 'pause' };
+  // hitPad: 押せる範囲を、見た目の外へ広げる（指で押しやすいように。タップの最小の大きさ 44pt 以上）
+  return { x: w - 6 - 76, y: 86, w: 76, h: 36, label: 'ポーズ', action: 'pause', hitPad: 12 };
 }
 
 // ポーズの画面: 後ろを暗くして、つづける・設定・タイトルへもどる。タイトルは確認を挟む

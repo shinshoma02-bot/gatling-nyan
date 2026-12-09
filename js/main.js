@@ -753,7 +753,10 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   if (titleIntroInput()) return;
-  const b = game.buttons.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+  const b = game.buttons.find((r) => {
+    const p = r.hitPad || 0;
+    return x >= r.x - p && x <= r.x + r.w + p && y >= r.y - p && y <= r.y + r.h + p;
+  });
   if (b) { doAction(b.action); return; }
   // 設定の試し場: 触ったスティック・発射ボタンを動かす
   if (game.screen === 'settings') settingsTrialDown(game, x, y, e.pointerId);
