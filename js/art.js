@@ -18,6 +18,7 @@ const ART = {
     normal: [1, 2, 3, 4].map((i) => artImage(`assets/mouse-normal-walk-${i}.png`)),
     fast: [1, 2, 3, 4].map((i) => artImage(`assets/mouse-fast-walk-${i}.png`)),
     big: [1, 2, 3, 4].map((i) => artImage(`assets/mouse-big-walk-${i}.png`)),
+    captain: [1, 2, 3, 4].map((i) => artImage(`assets/mouse-captain-walk-${i}.png`)),   // 480×480・静止画と同じ大きさ・接地点
   },
   boss: artImage('assets/boss-vacuum.png'),         // 640×640・真上から見た円盤
   crow: (CONFIG.art.crow || []).map((src) => artImage(src)),  // カラスの羽ばたき2コマ（CONFIG.art で指定。影はコード描画のまま）

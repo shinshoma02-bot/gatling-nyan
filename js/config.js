@@ -30,6 +30,7 @@ const CONFIG = {
       walkFeet: { x: 240, y: 440 },  // 歩行コマ（walk-1〜8・描き起こし）の足元（絵の中）。接地点は全コマ y=440
       fireFeet: { x: 240, y: 435 },  // 威嚇版（walkf）・やられ顔（walkh）の足元（絵の中）。今のまま
       walkFrames: 8,             // 歩行コマの数（walk-1.png 〜 walk-8.png）
+      tiredFpsMul: 0.8,          // ヘトヘト歩行（オーバーヒート中の移動）のコマ送り。通常歩行の 0.8 倍（遅め）
       // やられ（体力0で倒れる。down-1.png 〜 down-6.png。全部 480×480・透過）
       // 各コマの時間（ms）: よろける → 倒れかける → 空中でひっくり返る → 着地して横倒し → ぐったり舌出し → 静止
       down: {
@@ -211,6 +212,7 @@ const CONFIG = {
     },
     captain: {
       name: '大ネズミ隊長', hp: 300, speed: 72, radius: 30,    // 速さは仮（ネズミの0.8倍）
+      walkFps: 5,                  // 歩行コマ送り（毎秒）。大きくて重いのでゆっくり（大ネズミと同じ）。見た目だけの設定
       contactDamage: 18, contactCooldown: 0.6,
     },
     boss: {

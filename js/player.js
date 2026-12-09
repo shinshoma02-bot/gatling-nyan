@@ -6,7 +6,8 @@
 //   撃っている間 → walkf-1〜8（口を開けて威嚇する歩行コマ。歩行と同じ番号・同じタイミング。足元・銃口は前のまま）
 //                  止まって撃っているときは、今のコマで止める
 //   被ダメ直後（hurtSec の間）→ walkh-1〜8（やられ顔）。歩行と同じ番号。オーバーヒート中は出さない
-//   オーバーヒート中 → overheat
+//   オーバーヒート中・止まっている → overheat（座り絵）
+//   オーバーヒート中・移動中 → tired（walktired-1〜8。ヘトヘト歩行。通常歩行より遅めに）
 // 威嚇版は通常版と同じ大きさ・接地点・銃口の位置。player-firing.png は使わない（ファイルは残してある）
 const PLAYER_IMAGES = {
   base: loadImage('assets/player-base.png'),
@@ -15,10 +16,12 @@ const PLAYER_IMAGES = {
 const WALK_IMAGES = [];
 const WALKF_IMAGES = [];   // 撃っている間の威嚇版（walkf-1〜8）
 const WALKH_IMAGES = [];   // 被ダメ直後のやられ顔（walkh-1〜8）
+const WALKT_IMAGES = [];   // オーバーヒート中の移動のヘトヘト歩行（walktired-1〜8）
 for (let i = 1; i <= CONFIG.player.sprite.walkFrames; i++) {
   WALK_IMAGES.push(loadImage(`assets/walk-${i}.png`));
   WALKF_IMAGES.push(loadImage(`assets/walkf-${i}.png`));
   WALKH_IMAGES.push(loadImage(`assets/walkh-${i}.png`));
+  WALKT_IMAGES.push(loadImage(`assets/walktired-${i}.png`));
 }
 
 const DOWN_IMAGES = [];    // やられ（倒れる）6コマ（down-1〜6）
@@ -88,7 +91,7 @@ class Player {
 
   state() {
     if (this.downT !== null) return 'down';
-    if (this.gatling.overheated) return 'overheat';
+    if (this.gatling.overheated) return this.moving ? 'tired' : 'overheat';   // 動いている間はヘトヘト歩行、止まったら座り絵
     if (this.hurtLeft > 0) return 'hurt';
     if (this.gatling.firing) return 'threat';
     if (this.moving) return 'walk';
@@ -112,6 +115,11 @@ class Player {
     if (st === 'threat') {
       const idx = this.frameIndex();
       return { img: WALKF_IMAGES[idx], feet: s.fireFeet, scale: s.walkScale, muzzle: s.muzzle.fire[idx] };
+    }
+    if (st === 'tired') {
+      // ヘトヘト歩行: 歩行と同じ足元・大きさ。コマ送りは通常歩行より遅め（tiredFpsMul）
+      const idx = Math.floor(this.walkT * CONFIG.player.sprite.walkFps * s.tiredFpsMul) % s.walkFrames;
+      return { img: WALKT_IMAGES[idx], feet: s.walkFeet, scale: s.walkScale, muzzle: s.muzzle.walk[idx] };
     }
     if (st === 'walk') {
       const idx = this.frameIndex();
