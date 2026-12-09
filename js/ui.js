@@ -691,21 +691,47 @@ function telopSource() {
 }
 
 // 画面の配置（テロップ・キービジュアル・文字・ボタン）。画面の大きさから計算する
+// 縦長（今まで通り）: テロップ → 猫 → 文字 → ボタンの列を、上から下へ重ねる
+// 横長: 中央上にテロップを大きく、右寄りに猫、左に縦のボタンの列、右の下に操作の説明（画面の左右を使う）
 function titleLayout(w, h) {
-  const tw = Math.min(w * 0.9, 560, h * 0.5);
+  const land = w > h;
+  const tw = land ? Math.min(w * 0.7, h * 1.05, 600) : Math.min(w * 0.9, 560, h * 0.5);
   const th = tw * TITLE_TELOP_RATIO;
   const telopTop = h * 0.04;
   const telopBottom = telopTop + th;
-  const K = Math.min(w * 0.92, h * 0.44);      // 猫の絵の一辺（px）
-  const ks = K / 960;
-  const contentTop = telopBottom + 52;         // 猫の頭が、テロップと文字の下からこれだけ空く
-  const kvY = contentTop - 233 * ks;           // 絵の中の 233 が猫の頭の上端
-  const kvX = (w - K) / 2;
+  let K;
+  let ks;
+  let kvX;
+  let kvY;
+  if (land) {
+    K = Math.min(h * 0.55, w * 0.36);          // 猫の絵の一辺（px）。横長は右寄りに、足元を画面の下寄りに置く
+    ks = K / 960;
+    kvX = w * 0.56 - K / 2;
+    kvY = h * 0.86 - 726 * ks;                 // 絵の中の 726 が猫の足元
+  } else {
+    K = Math.min(w * 0.92, h * 0.44);
+    ks = K / 960;
+    const contentTop = telopBottom + 52;       // 猫の頭が、テロップと文字の下からこれだけ空く
+    kvY = contentTop - 233 * ks;               // 絵の中の 233 が猫の頭の上端
+    kvX = (w - K) / 2;
+  }
   // 撃ち出しの絵の描く位置: 絵の接地線を、猫の接地線（catFeetY）に合わせてずらす（今の猫の位置と同じになる）
   const catY = kvY + (CONFIG.title.catFeetY - CONFIG.title.catArtFeetY) * ks;
   // 銃口の位置（画面の座標）。コマごとに違う（絵の中の座標を、描く位置に合わせる）
   const muzzles = CONFIG.title.catMuzzle.map((m) => ({ x: kvX + m.x * ks, y: catY + m.y * ks }));
+  // ボタンの置き場所: 横長は左の縦の列（はじめる・強化/ステージ・LINE）、縦長は猫の足元の下の列
+  let btn;
+  if (land) {
+    const bw = Math.min(260, w * 0.3);
+    const y1 = h - 16 - 172;
+    btn = { x0: Math.max(16, Math.round(w * 0.05)), bw, y1, y2: y1 + 62, y3: y1 + 124 };
+  } else {
+    const bw = Math.min(280, w * 0.8);
+    const y1 = kvY + 726 * ks + 14;
+    btn = { x0: (w - bw) / 2, bw, y1, y2: y1 + 62, y3: y1 + 124 };
+  }
   return {
+    land,
     telop: { cx: w / 2, cy: telopTop + th / 2, w: tw, h: th },
     kv: { x: kvX, y: kvY, size: K, k: ks },
     catY,                                        // 撃ち出しの絵の上端（画面の y）
@@ -713,25 +739,16 @@ function titleLayout(w, h) {
     muzzle: muzzles[CONFIG.title.catShotFrame - 1],   // テロップを打ち出す位置（打ち出しのコマ）
     subY: telopBottom + 8,
     hiscoreY: telopBottom + 26,
-    buttonsY: kvY + 726 * ks + 14,             // 猫の足元の下
+    btn,
+    // 解放のヒントとエンドレスの記録（ボタンの下）。横長は猫の足元の下（中央は猫の下に合わせる）
+    hintY: land ? h - 30 : btn.y3 + 66,
+    hintX: land ? kvX + K / 2 : w / 2,
   };
 }
 
-// タイトルの横長の画面で、真ん中のボタン列の左右に余白があるか。あれば、LINE は左・操作の説明は右へ置く（重ならない）
-function titleSideRoom(w, h) {
-  const bw = Math.min(280, w * 0.8);
-  const x0 = (w - bw) / 2;
-  const left = x0;
-  const right = w - (x0 + bw);
-  if (w > h && left >= 200 && right >= 200) return { bw, x0, left, right };
-  return null;
-}
-
-// タイトルの LINE ボタンの置き場所: 横長は左の下、それ以外は下の列（今まで通り）
+// タイトルの LINE ボタンの置き場所（ボタンの列の3行目）
 function titleLineButtons(w, h, L) {
-  const room = titleSideRoom(w, h);
-  if (!room) return buttonLayout(w, h, [lineButton()], L.buttonsY + 124);
-  return [{ ...lineButton(), x: 16, y: h - 16 - 48, w: Math.min(240, room.left - 24), h: 48 }];
+  return [{ ...lineButton(), x: L.btn.x0, y: L.btn.y3, w: L.btn.bw, h: 48 }];
 }
 
 // 猫のコマ（catfire の番号 0〜11 = 1〜12）と、フラッシュのコマ（0〜5、無ければ -1）を、時刻から決める
@@ -883,16 +900,18 @@ function drawTitleDrift(ctx, L, t, land) {
   for (let i = 0; i < T.driftCount; i++) {
     const dir = i % 2 ? 1 : -1;
     const ang = i * 2.399 + t * (0.07 + 0.02 * (i % 3)) * dir;   // ゆっくり回る
-    const rx = K * (0.42 + 0.08 * ((i * 0.37) % 1));
+    // 横長は、薬莢・毛玉を左右へ広げて回す（画面の横の空白を埋める）。縦長は猫の周りだけ
+    const rx = L.land ? L.telop.w * (0.62 + 0.14 * ((i * 0.37) % 1)) : K * (0.42 + 0.08 * ((i * 0.37) % 1));
     const ry = K * (0.30 + 0.06 * ((i * 0.61) % 1));
     const x = cx + Math.cos(ang) * rx;
     const y = cy + Math.sin(ang) * ry + Math.sin(t * 0.9 + i) * K * 0.02;
     const a = 0.55 * fade;
     if (i % 2 === 0) {
-      drawCentered(ctx, TITLE_IMAGES.shell, x, y, K * 0.07, K * 0.07, a, t * 0.6 + i);
+      const sz = K * (L.land ? 0.1 : 0.07);   // 横長は、左右へ広げた分だけ少し大きく（見えやすく）
+      drawCentered(ctx, TITLE_IMAGES.shell, x, y, sz, sz, a, t * 0.6 + i);
     } else {
       // 毛玉（銃の毛玉と同じ見た目を、図形で小さく）
-      const r = K * 0.035;
+      const r = K * (L.land ? 0.05 : 0.035);
       ctx.save();
       ctx.globalAlpha = a;
       ctx.translate(x, y);
@@ -1153,13 +1172,12 @@ function drawTitle(ctx, game, w, h) {
     const prev = stageCfg(STAGE_IDS[lockedI - 1]).name;
     const next = stageCfg(STAGE_IDS[lockedI]).name;
     // ボタンの列（ステージ・音）の下に置く（猫の絵とは重ならない場所）
-    const hintY = L.buttonsY + 124 + 48 + 18;
-    text(ctx, `「${prev}」をクリアで「${next}」が開く`, w / 2, hintY, `${FONT_BODY} 12px ${FONT_STACK}`, '#aab', 'center');
+    text(ctx, `「${prev}」をクリアで「${next}」が開く`, L.hintX, L.hintY, `${FONT_BODY} 12px ${FONT_STACK}`, '#aab', 'center');
   }
   // エンドレスの最長生存時間（このステージ）
   const bestSec = game.save.endless[game.stageId] || 0;
   if (bestSec > 0) {
-    text(ctx, `エンドレス最長 ${mmssOf(bestSec)}`, w / 2, L.buttonsY + 124 + 48 + 18 + (lockedI > 0 ? 16 : 0), `${FONT_BODY} 12px ${FONT_STACK}`, '#aab', 'center');
+    text(ctx, `エンドレス最長 ${mmssOf(bestSec)}`, L.hintX, L.hintY + (lockedI > 0 ? 16 : 0), `${FONT_BODY} 12px ${FONT_STACK}`, '#aab', 'center');
   }
   ctx.globalAlpha = 1;
 
@@ -1169,14 +1187,12 @@ function drawTitle(ctx, game, w, h) {
   if (t >= titleIntroEnd()) {
     const open = STAGE_IDS.filter((id) => game.save.unlocked[id]);
     const cur = stageCfg(game.stageId).name;
-    const bw = Math.min(280, w * 0.8);
+    const { bw, x0, y1, y2 } = L.btn;
     const half = (bw - 14) / 2;
-    const x0 = (w - bw) / 2;
-    const row2 = L.buttonsY + 62;
     game.buttons = [
-      ...buttonLayout(w, h, [{ label: 'はじめる', action: 'start', primary: true }], L.buttonsY),
-      { x: x0, y: row2, w: half, h: 48, label: '強化', action: 'shop' },
-      { x: x0 + half + 14, y: row2, w: half, h: 48, label: open.length > 1 ? `${cur} ▶` : cur, action: 'stage', disabled: open.length < 2 },
+      { x: x0, y: y1, w: bw, h: 48, label: 'はじめる', action: 'start', primary: true },
+      { x: x0, y: y2, w: half, h: 48, label: '強化', action: 'shop' },
+      { x: x0 + half + 14, y: y2, w: half, h: 48, label: open.length > 1 ? `${cur} ▶` : cur, action: 'stage', disabled: open.length < 2 },
       ...titleLineButtons(w, h, L),
       { x: w - 124, y: 12, w: 112, h: 36, label: '設定', action: 'settings' },
       { x: w - 244, y: 12, w: 112, h: 36, label: 'ガイド', action: 'guide' },
@@ -1212,20 +1228,22 @@ function drawTitle(ctx, game, w, h) {
 
   // 操作の説明（幅が狭くても収まるように短く分けて書く）。下の端は今までと同じ位置に保つ
   const help = HELP_LINES[game.save.control] || HELP_LINES.twin;
-  const room = titleSideRoom(w, h);
   game.titleHelpBox = null;
-  if (room) {
-    // 横長: ボタンの右側に、縦に並べて書く（ボタンの列とは重ならない）。長い行は幅の中で折り返す
+  if (L.land) {
+    // 横長: 右の端に、縦に並べて書く（ボタンの列・猫とは重ならない）。長い行は幅の中で折り返す
     const font = `${FONT_BODY} 13px ${FONT_STACK}`;
     ctx.font = font;
     const pad = 12;
     const lh = 19;
-    const panelX = room.x0 + room.bw + 16;
-    const panelW = room.right - 32;
+    const panelW = Math.min(230, w * 0.26);
+    const panelX = w - 16 - panelW;
     const rows = [];
     for (const line of help) for (const part of wrapJa(ctx, line, panelW - pad * 2)) rows.push(part);
     const panelH = rows.length * lh + pad * 2;
-    const panelY = Math.max(120, h * 0.5 - panelH / 2);
+    // 上はテロップの下、下は右下の表記（BGMの作者）の上に収める
+    const top = L.telop.cy + L.telop.h / 2 + 12;
+    const bottom = h - 34;
+    const panelY = Math.max(top, Math.min(h * 0.5 - panelH / 2, bottom - panelH));
     game.titleHelpBox = { x: panelX, y: panelY, w: panelW, h: panelH };
     ctx.save();
     ctx.globalAlpha = 0.55;

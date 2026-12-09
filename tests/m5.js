@@ -123,8 +123,15 @@ function check(name, ok, detail = '') {
     const telopBottom = L.telop.cy + L.telop.h / 2;
     const catHead = L.kv.y + 233 * L.kv.k;      // 猫の頭の上端
     const catFoot = L.kv.y + 726 * L.kv.k;      // 猫の足元の下端
-    const buttonsEnd = L.buttonsY + 3 * 48 + 2 * 14;
-    return { w, h, ok: telopBottom < L.subY && L.hiscoreY + 18 < catHead && catFoot < L.buttonsY && buttonsEnd < h - 140 };
+    // 縦長: 猫の下にボタンの列。横長: ボタンは左の列、猫は右寄りで、横に重ならない
+    if (L.land) {
+      const btnRight = L.btn.x0 + L.btn.bw;
+      const catLeft = L.kv.x;
+      const btnsEnd = L.btn.y3 + 48;
+      return { w, h, ok: telopBottom < L.subY && btnRight < catLeft && btnsEnd < h && L.btn.y1 > telopBottom };
+    }
+    const buttonsEnd = L.btn.y1 + 3 * 48 + 2 * 14;
+    return { w, h, ok: telopBottom < L.subY && L.hiscoreY + 18 < catHead && catFoot < L.btn.y1 && buttonsEnd < h - 140 };
   }));
   check('タイトル画面の配置が重ならない（スマホ・PC）', layouts.every((l) => l.ok), JSON.stringify(layouts));
 
