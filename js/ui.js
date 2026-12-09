@@ -416,6 +416,16 @@ function pressAmount(pressedAt) {
 }
 
 // 立体のボタン: 下に厚み（縁）があり、押すと上の面が縁の上まで沈む。文字は縁取りして読みやすく
+// ボタンの文字の大きさ: 枠に収まる時は BTN_FONT のまま。長すぎる時だけ、枠（両側8pxずつ空けて）に入るまで小さくする（下限 11px）
+function btnFont(ctx, label, boxW) {
+  ctx.font = BTN_FONT;
+  const tw = ctx.measureText(label).width;
+  const maxW = boxW - 16;
+  if (tw <= maxW) return;
+  const px = Math.max(11, Math.floor(18 * maxW / tw));
+  ctx.font = `${FONT_BODY} ${px}px ${FONT_STACK}`;
+}
+
 function drawButton(ctx, b) {
   // 押せないボタン: 厚み・白い縁・沈みをなくし、灰色の平らな面にする
   if (b.disabled) {
@@ -425,7 +435,7 @@ function drawButton(ctx, b) {
     ctx.beginPath();
     ctx.roundRect(b.x, b.y, b.w, b.h, 12);
     ctx.fill();
-    ctx.font = BTN_FONT;
+    btnFont(ctx, b.label, b.w);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = c.text;
@@ -452,7 +462,7 @@ function drawButton(ctx, b) {
   ctx.fill();
   ctx.stroke();
   // 文字（縁取り）
-  ctx.font = BTN_FONT;
+  btnFont(ctx, b.label, b.w);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
@@ -720,9 +730,10 @@ function titleLayout(w, h) {
   let daily;
   if (land) {
     const telopRight = w / 2 + tw / 2;
-    daily = w - 12 - dailyW >= telopRight + 8
-      ? { x: w - 12 - dailyW, y: 56, w: dailyW, h: 34 }
-      : { x: w - 12 - dailyW, y: h - 64, w: dailyW, h: 34 };
+    const dw = 236;   // 「広告を見ておやつ +30pt」が枠に収まる幅
+    daily = w - 12 - dw >= telopRight + 8
+      ? { x: w - 12 - dw, y: 56, w: dw, h: 34 }
+      : { x: w - 12 - dw, y: h - 64, w: dw, h: 34 };
   } else {
     daily = { x: btn.x0, y: btn.y3 + 62, w: btn.bw, h: 48 };
   }
