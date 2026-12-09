@@ -150,10 +150,11 @@ jobs:
           printf '%s' "$ASC_KEY_P8" > "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
           chmod 600 "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
 
-      - name: Archive（署名なし。署名は書き出しの時に行う）
-        # 開発用（Development）のプロファイルは、端末が登録されていないと作れない。
-        # App Store 配布に要るのは書き出し（Export）の配布用プロファイルだけなので、Archive は署名なしで作り、
-        # 書き出しの時に自動署名（配布用の証明書・プロファイルを API キーで作る）をさせる。
+      - name: Archive（アドホック署名。配布用の署名は書き出しの時に行う）
+        # 開発用（Development）のプロファイルは端末が無いと作れないので使わない。
+        # 署名なしで作ると、書き出しの時に AdMob の2つのフレームワーク（GoogleMobileAds・UserMessagingPlatform）が
+        # 「署名されていない」と判定されて失敗した（exit 70）。そこで、証明書を使わない署名（アドホック = identity "-"）で
+        # 中身まで全部署名して作る。書き出しで、配布用の署名に付け替える。
         # ビルド番号は、実行のたびに増える番号（GITHUB_RUN_NUMBER）にする（同じ番号は上げられないため）
         run: |
           xcodebuild archive \
@@ -163,9 +164,21 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
-            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGNING_REQUIRED=YES \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
+
+      - name: アーカイブの中の署名を確認する（診断）
+        # 失敗の原因を見るための表示（署名が通っているかを確かめる）。失敗しても止めない
+        run: |
+          APP="$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
+          ls "$RUNNER_TEMP/App.xcarchive/dSYMs" 2>/dev/null || echo "dSYMs フォルダなし"
+          for f in "$APP" "$APP"/Frameworks/*.framework; do
+            echo "== $f"
+            codesign -dv "$f" 2>&1 | grep -E "Signature|Authority|Identifier" || echo "  署名の情報なし"
+          done || true
 
       - name: 書き出して、App Store Connect へアップロード
         run: |
