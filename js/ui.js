@@ -6,9 +6,12 @@
 // Web版のPCブラウザでは、マウスのドラッグでスティックを動かす（タッチの代わり）
 // スティックの外に触れても何も起きない（誤射を防ぐため、判定はスティックの土台の周りだけ）
 // 画面の点（クライアント座標）→ キャンバス内の点（CSS px）。キャンバスは安全領域の中に置くので、その分を引く
+// 描いている大きさ（CSS の幅・高さ）に合わせて換算する。見かけの拡縮が違っても、描いた位置と指の位置を一致させる
 function canvasPoint(canvas, e) {
   const r = canvas.getBoundingClientRect();
-  return { x: e.clientX - r.left, y: e.clientY - r.top };
+  const sx = r.width ? canvas.clientWidth / r.width : 1;
+  const sy = r.height ? canvas.clientHeight / r.height : 1;
+  return { x: (e.clientX - r.left) * sx, y: (e.clientY - r.top) * sy };
 }
 
 class Input {
@@ -1305,6 +1308,42 @@ function endButtonLayout(w, h, items, y0) {
   return items.map((it, i) => ({ x: x0 + i * (bw + gap), y: y0, w: bw, h: 48, ...it }));
 }
 
+// 終わりの画面の中央の列（上から順に、重ならないように詰めて置く）。
+// 文字の高さは「文字の大きさ × 1.25」で数える。全部がボタンの上に入らない時は、列の全体を同じ割合で縮める
+function endColumn(w, h, cleared, hasRec, hasCorner, btnBlock) {
+  const R = CONFIG.result;
+  const cap = cleared ? R.clearCatPx : R.overCatPx;
+  const LH = 1.25;
+  // 縦長で隅のボタン（広告の2倍）と重ならないように、上を空ける
+  const top = w <= h && hasCorner ? 60 : h * 0.03;
+  // [文字の大きさ, 上の余白] の並び（猫の下から）
+  const rows = [
+    ['head', cleared ? 40 : 36, 0],
+    ['line', 16, 4],
+    ['scoreLbl', 15, 10],
+    ['score', 52, 0],
+    ['statLbl', 14, 12],
+    ['statVal', 30, 0],
+    ['tier', 24, 12],
+    ['rec', hasRec ? 22 : 16, 6],
+    ['info', 13, 6],
+  ];
+  const catGap = 6;
+  const textH = rows.reduce((a, r) => a + r[1] * LH + r[2], 0);
+  const catS0 = Math.min(cap, h * 0.26);
+  const avail = h - top - btnBlock - 24;
+  const f = Math.min(1, avail / (catS0 + catGap + textH));
+  const pos = { s: catS0 * f, catY: top, f };
+  let y = top + catS0 * f + catGap * f;
+  for (const [key, font, gap] of rows) {
+    y += gap * f;
+    pos[key] = { y, font: font * f };
+    y += font * f * LH;
+  }
+  pos.endY = y;   // 列の一番下（ボタンはこの下）
+  return pos;
+}
+
 function drawEnd(ctx, game, w, h) {
   ctx.save();
   const R = CONFIG.result;
@@ -1327,19 +1366,22 @@ function drawEnd(ctx, game, w, h) {
     fn();
     ctx.restore();
   };
-  // 縦の間隔（画面が低いときは詰める）
-  const k = Math.min(1, h / 720);
+
+  // ボタンの置き場所の見積もり（横長は一列、縦長は縦に並べる）。隅のボタン（広告・GC）の有無も含めて決める
+  const btnCount = cleared ? 2 : 3;
+  const btnBlock = w <= h ? btnCount * 62 - 14 : 48;
+  const hasCorner = game.earned > 0 && !game.doubled && Ads.available(game.save);
+  const L = endColumn(w, h, cleared, game.newRecord, hasCorner, btnBlock);
+  const f = L.f;
 
   // 背景: クリアは紺に黄色い光、ゲームオーバーは落ち着いた暗い灰紺
   ctx.fillStyle = cleared ? 'rgba(14,16,46,0.9)' : 'rgba(8,8,18,0.92)';
   ctx.fillRect(0, 0, w, h);
 
   // 猫の絵: クリアは大きく、光の中で通常の姿。ゲームオーバーは一回り小さく、倒れて静止したやられの絵（down-6）
-  const cap = cleared ? R.clearCatPx : R.overCatPx;
-  const s = Math.min(cap, h * 0.26);
-  const top = h * 0.04;
+  const s = L.s;
   const catCx = w / 2;
-  const catCy = top + s / 2;
+  const catCy = L.catY + s / 2;
   if (cleared) {
     const g = ctx.createRadialGradient(catCx, catCy, 10, catCx, catCy, s * 1.6);
     g.addColorStop(0, 'rgba(255,211,78,0.28)');
@@ -1353,65 +1395,60 @@ function drawEnd(ctx, game, w, h) {
   }
 
   // 見出し・ひとこと
-  const headY = top + s + 6;
+  const head = L.head;
   fadeIn(appear(0), () => {
-    outlinedText(ctx, cleared ? 'クリア！' : 'やられた…', w / 2, headY,
-      `${FONT_HEAD} ${cleared ? 40 : 36}px ${FONT_STACK}`, cleared ? '#ffd34e' : '#9fb0d0', 'center');
+    outlinedText(ctx, cleared ? 'クリア！' : 'やられた…', w / 2, head.y, `${FONT_HEAD} ${head.font}px ${FONT_STACK}`, cleared ? '#ffd34e' : '#9fb0d0', 'center');
   });
   const line = cleared ? (game.bossDown ? 'ボスを倒した！' : '10分、生き残った！') : 'もう一度、がんばろう';
   fadeIn(appear(80), () => {
-    outlinedText(ctx, line, w / 2, headY + 40 * k, `${FONT_BODY} 16px ${FONT_STACK}`, '#eef0fb', 'center');
+    outlinedText(ctx, line, w / 2, L.line.y, `${FONT_BODY} ${L.line.font}px ${FONT_STACK}`, '#eef0fb', 'center');
   });
 
   // 結果の数字（0 から数え上げる。最後は本当の値）
-  const scoreY = headY + 72 * k;
   fadeIn(appear(R.countStartMs - 100), () => {
-    outlinedText(ctx, 'スコア', w / 2, scoreY, `${FONT_BODY} 15px ${FONT_STACK}`, '#ccd3ee', 'center');
-    outlinedText(ctx, String(countOf(0, game.score())), w / 2, scoreY + 20, `${FONT_NUM} 52px ${FONT_STACK}`, '#ffffff', 'center');
+    outlinedText(ctx, 'スコア', w / 2, L.scoreLbl.y, `${FONT_BODY} ${L.scoreLbl.font}px ${FONT_STACK}`, '#ccd3ee', 'center');
+    outlinedText(ctx, String(countOf(0, game.score())), w / 2, L.score.y, `${FONT_NUM} ${L.score.font}px ${FONT_STACK}`, '#ffffff', 'center');
   });
 
   // 撃破数・生きた時間（左右に並べる。それぞれ少し遅れて数える）
-  const statY = scoreY + 84 * k;
   fadeIn(appear(R.countStartMs + R.countStaggerMs - 100), () => {
     const kills = countOf(1, game.enemies.kills);
     const secs = countOf(2, Math.floor(game.time));
+    const dx = 110 * f;
     for (const [cx, label, value] of [
-      [w / 2 - 110, '撃破', String(kills)],
-      [w / 2 + 110, '生きた時間', mmssOf(secs)],
+      [w / 2 - dx, '撃破', String(kills)],
+      [w / 2 + dx, '生きた時間', mmssOf(secs)],
     ]) {
-      outlinedText(ctx, label, cx, statY, `${FONT_BODY} 14px ${FONT_STACK}`, '#ccd3ee', 'center');
-      outlinedText(ctx, value, cx, statY + 18, `${FONT_NUM} 30px ${FONT_STACK}`, '#ffffff', 'center');
+      outlinedText(ctx, label, cx, L.statLbl.y, `${FONT_BODY} ${L.statLbl.font}px ${FONT_STACK}`, '#ccd3ee', 'center');
+      outlinedText(ctx, value, cx, L.statVal.y, `${FONT_NUM} ${L.statVal.font}px ${FONT_STACK}`, '#ffffff', 'center');
     }
   });
 
   // 数え終わってから: 称号（点数の段階）→ 新記録かハイスコア
   const tier = resultTitle(game.score());
-  const tierY = statY + 56 * k;
   const titleCol = cleared ? '#ffd34e' : '#c9d6ff';
   fadeIn(appear(countEndMs), () => {
-    outlinedText(ctx, `「${tier.name}」`, w / 2, tierY, `${FONT_HEAD} 24px ${FONT_STACK}`, titleCol, 'center');
+    outlinedText(ctx, `「${tier.name}」`, w / 2, L.tier.y, `${FONT_HEAD} ${L.tier.font}px ${FONT_STACK}`, titleCol, 'center');
   });
-  const recY = tierY + 34 * k;
   fadeIn(appear(countEndMs + 120), () => {
     if (game.newRecord) {
-      outlinedText(ctx, '★ 新記録！', w / 2, recY, `${FONT_HEAD} 22px ${FONT_STACK}`, '#ffd34e', 'center');
+      outlinedText(ctx, '★ 新記録！', w / 2, L.rec.y, `${FONT_HEAD} ${L.rec.font}px ${FONT_STACK}`, '#ffd34e', 'center');
     } else {
-      outlinedText(ctx, `ハイスコア ${game.hiscore}`, w / 2, recY, `${FONT_BODY} 16px ${FONT_STACK}`, '#dde2f4', 'center');
+      outlinedText(ctx, `ハイスコア ${game.hiscore}`, w / 2, L.rec.y, `${FONT_BODY} ${L.rec.font}px ${FONT_STACK}`, '#dde2f4', 'center');
     }
   });
   // おやつポイントの獲得と、エンドレスの記録（記録の行の下）
-  const infoY = recY + 24 * k;
   fadeIn(appear(countEndMs + 200), () => {
     let info = `おやつポイント +${game.earned}`;
     if (game.endlessRun) {
       info += `　エンドレス ${mmssOf(Math.floor(game.endlessT))}（最長 ${mmssOf(game.save.endless[game.stageId] || 0)}）`;
     }
-    outlinedText(ctx, info, w / 2, infoY, `${FONT_BODY} 13px ${FONT_STACK}`, '#ffe9a8', 'center');
+    outlinedText(ctx, info, w / 2, L.info.y, `${FONT_BODY} ${L.info.font}px ${FONT_STACK}`, '#ffe9a8', 'center');
   });
   // 大のキラキラ: 数え終わった瞬間に一度だけ（新記録は記録の文字、クリアは称号の上から）
   if (elapsed >= countEndMs && (game.newRecord || cleared) && !game.endFxSpawned) {
-    if (game.newRecord) Feedback.celebrate(w / 2, recY + 12);
-    else Feedback.celebrate(w / 2, tierY - 14);
+    if (game.newRecord) Feedback.celebrate(w / 2, L.rec.y + L.rec.font * 0.6);
+    else Feedback.celebrate(w / 2, L.tier.y - 14);
     game.endFxSpawned = true;
   }
   Feedback.drawSparks(ctx);
@@ -1419,7 +1456,7 @@ function drawEnd(ctx, game, w, h) {
   // ボタン: 数え終わってから出す（押し感・3Dの見た目は今のまま）。出るまでは押せない
   const btnMs = countEndMs + 200;
   if (elapsed >= btnMs) {
-    const btnY = infoY + 26 * k;
+    const btnY = L.endY + 16;
     game.buttons = cleared
       ? endButtonLayout(w, h, [
         { label: 'エンドレスで続ける', action: 'endless', primary: true },
@@ -1431,7 +1468,7 @@ function drawEnd(ctx, game, w, h) {
         { label: 'タイトルへ戻る', action: 'title' },
       ], btnY);
     // 広告を見ておやつポイント2倍（アプリ版・広告を消していない・まだ2倍にしていない・おやつがある時だけ）
-    if (game.earned > 0 && !game.doubled && Ads.available(game.save)) {
+    if (hasCorner) {
       game.buttons.push({ x: w - 232, y: 12, w: 220, h: 40, label: '広告を見ておやつ2倍', action: 'adDouble', primary: true, disabled: game.doubling });
     }
     // Game Center のランキング（左上の角。アプリ版でサインイン済みの時だけ）

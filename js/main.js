@@ -767,6 +767,8 @@ canvas.addEventListener('pointerdown', (e) => {
 
 let last = performance.now();
 function frame(now) {
+  // 画面の大きさが変わったら（回転・安全領域の確定が遅れた時など）、描く大きさと触った位置の計算を、その場で合わせ直す
+  if (canvas.clientWidth !== screenW || canvas.clientHeight !== screenH) resize();
   // タブ切り替え直後などの大きな時間差は0.1秒までに抑える
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
