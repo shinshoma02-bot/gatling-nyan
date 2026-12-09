@@ -86,7 +86,7 @@ function check(name, ok, detail = '') {
   check('オーバーヒート中は1発も撃たない', oh.shotsDuringOh === 0, `shots=${oh.shotsDuringOh}`);
   check('オーバーヒートは1回だけ数える', oh.count === 1, `count=${oh.count}`);
 
-  // ---- 回転中の移動減速（最大回転で ×0.7） ----
+  // ---- 回転中（発射中）の移動減速（最大回転で CONFIG.gatling.firingSpeedMul 倍）----
   const slow = await page.evaluate(() => {
     const p = new Player(600, 900);
     p.gatling.spin = 1;
@@ -96,7 +96,7 @@ function check(name, ok, detail = '') {
     return { v0, v1 };
   });
   check('撃ち始め（回転0）は 144 px/s', Math.abs(slow.v0 - 144) < 1e-9, `v=${slow.v0}`);
-  check('最大回転は 144 × 0.7 = 100.8 px/s', Math.abs(slow.v1 - 100.8) < 1e-6, `v=${slow.v1.toFixed(2)}`);
+  check('最大回転は 144 × 0.6（firingSpeedMul）= 86.4 px/s', Math.abs(slow.v1 - 144 * 0.6) < 1e-6, `v=${slow.v1.toFixed(2)}`);
 
   // ---- ネズミ: 毛玉2発（20）で倒れる・体当たりで体力が減る ----
   const rat = await page.evaluate(() => {

@@ -86,7 +86,7 @@ function check(name, ok, detail = '') {
     let fChanges = 0; let fPrev = p.frameIndex(); const fSeen = new Set();
     const shots0 = p.gatling.shots;
     let fOk = true;                            // 撃っている間は威嚇版のコマを使う
-    for (let i = 0; i < 60; i++) {             // 1秒間、撃ちながら歩く
+    for (let i = 0; i < 120; i++) {            // 2秒間、撃ちながら歩く（撃つと移動が遅いので、コマ送りも遅い。8コマを見るには2秒要る）
       game.simulate(1 / 60);
       const idx = p.frameIndex();
       if (p.spriteInfo().img !== WALKF_IMAGES[idx]) fOk = false;
@@ -111,7 +111,9 @@ function check(name, ok, detail = '') {
   check('歩行は8コマすべてを使う', anim.distinct === 8, `distinct=${anim.distinct}`);
   check('移動中の状態は walk', anim.movingState === 'walk', anim.movingState);
   check('止まると立ち絵（base）に戻る', anim.stopped === 'base', anim.stopped);
-  check('撃ちながら歩いても歩行コマが進む（毎秒約9コマ前後）', anim.fChanges >= fps * 0.6 && anim.fChanges <= fps * 1.2 && anim.shotsWhileWalking > 0, `changes/s=${anim.fChanges} shots=${anim.shotsWhileWalking}`);
+  // 撃ちながらは移動が firingSpeedMul 倍なので、コマ送りも同じ割合で遅くなる（足が滑らないように）
+  const fireFps = fps * (await page.evaluate(() => CONFIG.gatling.firingSpeedMul));
+  check('撃ちながら歩くと、コマ送りも移動と同じ割合で遅くなる（毎秒約 ' + fireFps.toFixed(1) + ' コマ）', anim.fChanges / 2 >= fireFps * 0.75 && anim.fChanges / 2 <= fireFps * 1.25 && anim.shotsWhileWalking > 0, `changes/s=${(anim.fChanges / 2).toFixed(2)} shots=${anim.shotsWhileWalking}`);
   check('撃ちながら歩いても8コマすべてを使う', anim.fDistinct === 8, `distinct=${anim.fDistinct}`);
   check('撃ちながら歩くと威嚇版（threat）のコマを使う', anim.firingWhileWalking === 'threat' && anim.fOk, anim.firingWhileWalking);
   check('撃つのをやめると通常版の歩行に戻る', anim.backToWalk.state === 'walk' && anim.backToWalk.img, JSON.stringify(anim.backToWalk));

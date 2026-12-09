@@ -151,9 +151,13 @@ class Gatling {
     this.shots += 1;
   }
 
-  // 移動速度の倍率（回転が上がっているほど遅くなる）
+  // 移動速度の倍率（状態ごと）。クーリング中は一定の倍率（熱が下がり切るまで）。
+  // 発射中は撃っている間ずっと遅い。撃ち止めると、回転が戻るのと一緒に通常へ戻る
   speedFactor() {
-    return 1 - CONFIG.gatling.slowdownAtMax * this.spin;
+    const c = CONFIG.gatling;
+    if (this.overheated) return c.coolSpeedMul;
+    const level = this.firing ? 1 : this.spin;
+    return 1 - (1 - c.firingSpeedMul) * level;
   }
 }
 
