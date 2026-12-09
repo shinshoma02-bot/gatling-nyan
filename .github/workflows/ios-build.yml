@@ -1,6 +1,7 @@
 # iOS のビルド（Mac のランナーを GitHub が貸す）
 #  1. compile: 署名なしで、コンパイルが通るかだけ確認（シークレットは要らない）
-#  2. release: 署名 → Archive → App Store Connect へアップロード（シークレットがそろった時だけ動く）
+#  2. release: 配布用の証明書とプロファイルで署名 → Archive → App Store Connect へアップロード
+#              （シークレットがそろった時だけ動く。手動実行の時だけ）
 # 手順と設定の一覧: app/store/ci-build-setup.md
 
 name: iOS build
@@ -39,6 +40,7 @@ env:
   PROJECT: app/ios/App/App.xcodeproj
   SCHEME: App
   TEAM_ID: 3Y95F95ZYQ
+  BUNDLE_ID: com.wadomedo.gatlingnyan
 
 jobs:
   # ---- 1. コンパイル確認（署名なし）----
@@ -96,13 +98,17 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          DIST_P12_BASE64: ${{ secrets.ASC_DIST_P12_BASE64 }}
+          DIST_P12_PASSWORD: ${{ secrets.ASC_DIST_P12_PASSWORD }}
+          PROFILE_BASE64: ${{ secrets.ASC_PROFILE_BASE64 }}
         run: |
-          if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_KEY_P8" ]; then
+          if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_KEY_P8" ] \
+             && [ -n "$DIST_P12_BASE64" ] && [ -n "$DIST_P12_PASSWORD" ] && [ -n "$PROFILE_BASE64" ]; then
             echo "release=true" >> "$GITHUB_OUTPUT"
             echo "::notice::シークレットがそろっています。署名・アップロードへ進みます"
           else
             echo "release=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_P8 のどれかが未設定です。署名・アップロードは飛ばします（設定は app/store/ci-build-setup.md）"
+            echo "::notice::シークレットが足りません（ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_P8 / ASC_DIST_P12_BASE64 / ASC_DIST_P12_PASSWORD / ASC_PROFILE_BASE64）。署名・アップロードは飛ばします（設定は app/store/ci-build-setup.md）"
           fi
 
   # ---- 2. 署名 → Archive → App Store Connect へアップロード ----
@@ -150,11 +156,60 @@ jobs:
           printf '%s' "$ASC_KEY_P8" > "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
           chmod 600 "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
 
-      - name: Archive（アドホック署名。配布用の署名は書き出しの時に行う）
-        # 開発用（Development）のプロファイルは端末が無いと作れないので使わない。
-        # 署名なしで作ると、書き出しの時に AdMob の2つのフレームワーク（GoogleMobileAds・UserMessagingPlatform）が
-        # 「署名されていない」と判定されて失敗した（exit 70）。そこで、証明書を使わない署名（アドホック = identity "-"）で
-        # 中身まで全部署名して作る。書き出しで、配布用の署名に付け替える。
+      - name: 配布用の証明書を入れる（専用のキーチェーン・終わったら消す）
+        # 配布用の証明書（Apple Distribution）は、p12 ファイル（証明書＋秘密鍵、パスワード付き）で受け取る。
+        # 一時的なキーチェーン（専用の鍵の束）を作って、そこへ入れる。ログインのキーチェーンは使わない
+        env:
+          DIST_P12_BASE64: ${{ secrets.ASC_DIST_P12_BASE64 }}
+          DIST_P12_PASSWORD: ${{ secrets.ASC_DIST_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          KC_PASS="$(openssl rand -hex 24)"
+          security create-keychain -p "$KC_PASS" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KC_PASS" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | sed 's/"//g')
+          printf '%s' "$DIST_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security import "$RUNNER_TEMP/dist.p12" -k "$KEYCHAIN" -P "$DIST_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PASS" "$KEYCHAIN" > /dev/null
+          rm -f "$RUNNER_TEMP/dist.p12"
+          echo "BUILD_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+          # 「Apple Distribution」の証明書が入ったかを確かめる（無ければここで止める）
+          if security find-identity -v -p codesigning "$KEYCHAIN" | grep -q "Apple Distribution"; then
+            echo "配布用の証明書を確認しました"
+          else
+            echo "::error::Apple Distribution の証明書が見つかりません。p12 の中身を確かめる（app/store/ci-build-setup.md）"
+            exit 1
+          fi
+
+      - name: プロビジョニングプロファイルを入れる（アプリとの対応を確かめる）
+        # プロファイルは「どの証明書で、どのアプリを、どの端末・どの提出先で使ってよいか」の許可証。
+        # App Store 用（Distribution）のものだけを使う。アプリの番号が違うと止める
+        env:
+          PROFILE_BASE64: ${{ secrets.ASC_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          PROFILE="$RUNNER_TEMP/app.mobileprovision"
+          printf '%s' "$PROFILE_BASE64" | base64 --decode > "$PROFILE"
+          security cms -D -i "$PROFILE" > "$RUNNER_TEMP/profile.plist"
+          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c "Print :Name" "$RUNNER_TEMP/profile.plist")
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c "Print :UUID" "$RUNNER_TEMP/profile.plist")
+          APP_ID=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:application-identifier" "$RUNNER_TEMP/profile.plist")
+          if [ "$APP_ID" != "$TEAM_ID.$BUNDLE_ID" ]; then
+            echo "::error::プロファイルのアプリ番号が違います（$APP_ID）。期待: $TEAM_ID.$BUNDLE_ID"
+            exit 1
+          fi
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$PROFILE" "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+          rm -f "$PROFILE"
+          echo "PROFILE_NAME=$PROFILE_NAME" >> "$GITHUB_ENV"
+          echo "プロファイル名: $PROFILE_NAME"
+
+      - name: Archive（配布用の証明書で、手動で署名する）
+        # 開発用（Development）の署名は端末が無いと作れないので使わない。
+        # アドホック署名（identity "-"）は iOS 26.5 の SDK で拒否されるので使わない。
+        # 配布用の証明書とプロファイルを、名前で指定して署名する。
         # ビルド番号は、実行のたびに増える番号（GITHUB_RUN_NUMBER）にする（同じ番号は上げられないため）
         run: |
           xcodebuild archive \
@@ -165,7 +220,8 @@ jobs:
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
             CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
             CODE_SIGNING_ALLOWED=YES \
             CODE_SIGNING_REQUIRED=YES \
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
@@ -182,15 +238,22 @@ jobs:
 
       - name: 書き出して、App Store Connect へアップロード
         run: |
+          # 書き出しの設定（ExportOptionsUpload.plist）の中の、プロファイル名の所だけ差し替える
+          EXPORT_PLIST="$RUNNER_TEMP/ExportOptionsUpload.plist"
+          sed "s|__PROFILE_NAME__|$PROFILE_NAME|g" app/ios/ExportOptionsUpload.plist > "$EXPORT_PLIST"
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
             -exportPath "$RUNNER_TEMP/export" \
-            -exportOptionsPlist app/ios/ExportOptionsUpload.plist \
+            -exportOptionsPlist "$EXPORT_PLIST" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
 
-      - name: API キーを消す
+      - name: API キーと一時のキーチェーンを消す
         if: always()
-        run: rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+        run: |
+          rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          if [ -n "${BUILD_KEYCHAIN:-}" ] && [ -f "$BUILD_KEYCHAIN" ]; then
+            security delete-keychain "$BUILD_KEYCHAIN" || true
+          fi

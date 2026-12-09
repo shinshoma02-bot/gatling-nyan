@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- CI（.github/workflows/ios-build.yml）用: Archive を書き出して、そのまま App Store Connect へアップロードする -->
+<!-- CI（.github/workflows/ios-build.yml）用: Archive を書き出して、そのまま App Store Connect へアップロードする。
+     署名は手動（配布用の証明書とプロファイルを GitHub Secrets から入れる）。
+     __PROFILE_NAME__ の所は、CI が実際のプロファイル名に差し替える -->
 <plist version="1.0">
 <dict>
     <key>method</key>
@@ -8,7 +10,14 @@
     <key>teamID</key>
     <string>3Y95F95ZYQ</string>
     <key>signingStyle</key>
-    <string>automatic</string>
+    <string>manual</string>
+    <key>signingCertificate</key>
+    <string>Apple Distribution</string>
+    <key>provisioningProfiles</key>
+    <dict>
+        <key>com.wadomedo.gatlingnyan</key>
+        <string>__PROFILE_NAME__</string>
+    </dict>
     <key>uploadSymbols</key>
     <true/>
     <key>destination</key>

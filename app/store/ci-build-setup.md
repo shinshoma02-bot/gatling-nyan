@@ -8,32 +8,92 @@ Mac を持っていないので、ビルドは GitHub Actions（GitHub が貸し
 | 段階 | 中身 | 必要なもの |
 |---|---|---|
 | 1. コンパイル確認 | Web版→iOS へ入れて、署名なしでビルドが通るか見る | 何も要らない（今すぐ動く） |
-| 2. 署名・アップロード | 自動署名で Archive → App Store Connect へ送る | GitHub Secrets の3つ（下の表） |
+| 2. 署名・アップロード | 配布用の証明書とプロファイルで署名 → Archive → App Store Connect へ送る | GitHub Secrets の6つ（下の表） |
 
-段階2は、3つのシークレットが**全部そろった時だけ**動く。そろっていなければ、段階1だけ動いて、段階2は飛ばされる（エラーにはならない）。
+段階2は、6つのシークレットが**全部そろった時だけ**動く。そろっていなければ、段階1だけ動いて、段階2は飛ばされる（エラーにはならない）。
 段階2は、**手動実行**（Actions 画面の「Run workflow」）の時だけ動く。`main` への push では動かない（アップロードは毎回、人が押して行う）。
 
-## 1. App Store Connect で API キーを作る
+用語の説明（ざっくり）
+- **証明書（Apple Distribution）**: 「このアプリは確かにワドメ堂が作った」と Apple に証明する身分証。秘密鍵とセットで持つ
+- **プロファイル（プロビジョニングプロファイル）**: 「この証明書で、このアプリを、App Store に出してよい」という許可証
+- **p12**: 証明書と秘密鍵を、パスワード付きで1つにまとめたファイル
+- **API キー（.p8）**: Apple のサーバーへ、アップロードを頼むための合鍵
 
-API キーは、Mac の Xcode の代わりに Apple のサーバーへ署名や提出を頼むための「合鍵」。パスワードと同じ扱いで守る。
+## 1. App Store Connect で API キーを作る（アップロード用）
 
 1. ブラウザで App Store Connect（https://appstoreconnect.apple.com）にサインインする（Apple ID 6844618516 のアカウント）
 2. 「ユーザとアクセス」→「統合（Integrations）」→「App Store Connect API」を開く
    - 初めての時は「利用規約に同意」が出るので、同意する
 3. 「チームキー（Team Keys）」の「+」（生成）を押す
 4. 名前: `gatlingnyan-ci`（分かりやすければ何でもよい）
-5. アクセス（役割）: **Admin** を選ぶ
-   - 自動署名で証明書やプロビジョニングを作らせるには、Admin が要る（App Manager では作れないことがある）
-   - 個人の開発者アカウントでは「Admin」を選べる。選べない時は App Manager で試し、段階2が失敗したら Admin で作り直す
+5. アクセス（役割）: **Admin** を選ぶ（選べない時は App Manager で試す）
 6. 「生成」を押す
 7. 画面に出る次の2つを控える
    - **Key ID**（10文字くらいの英数字）
    - **Issuer ID**（ページ上の方の「Issuer ID」。キーごとではなく、アカウント全体の番号）
 8. 「APIキーをダウンロード」で `.p8` ファイルを保存する
    - **ダウンロードできるのは1回だけ**。なくしたら作り直し（古いキーは取り消す）
-   - ファイルの中身は `-----BEGIN PRIVATE KEY-----` で始まる文字
 
-## 2. GitHub Secrets に入れる
+## 2. 配布用の証明書とプロファイルを作る（Mac なしで）
+
+Windows なら、Git に付いてくる Git Bash（`openssl` が入っている）で作業する。作業フォルダは分かりやすい所（例: デスクトップの `ios-signing`）に作る。**ここで作る `.key` と `.p12` は、GitHub に入れたら消す。**
+
+### 2-1. 証明書の申込みファイル（CSR）と秘密鍵を作る
+
+```bash
+openssl req -new -newkey rsa:2048 -nodes -keyout dist.key -out dist.csr -subj "/CN=GatlingNyan Distribution/C=JP"
+```
+
+- `dist.key` が秘密鍵（人に渡さない）、`dist.csr` が Apple に送る申込みファイル
+
+### 2-2. Apple の Developer サイトで証明書を作る
+
+1. https://developer.apple.com/account の「Certificates, Identifiers & Profiles」を開く
+2. 「Certificates」→「+」→ 種類は **Apple Distribution**（App Store 用の配布証明書）を選ぶ
+   - 証明書の上限（数）に達していると作れない。その時は古いものを取り消すか、報告する
+3. `dist.csr` をアップロードして「Continue」→ 出てきた `distribution.cer` をダウンロードする
+
+### 2-3. 証明書を変換して p12 にまとめる
+
+```bash
+openssl x509 -inform DER -in distribution.cer -out distribution.pem
+openssl pkcs12 -export -legacy -out dist.p12 -inkey dist.key -in distribution.pem -passout pass:ここに好きなパスワード
+```
+
+- `-legacy` は、Mac（キーチェーン）で読めるように古い形式にする印。エラーで `-legacy` が使えないと言われたら、その行だけ外して試す
+- `-passout pass:…` の後ろは、**p12 を開くためのパスワード**。控えて、後で `ASC_DIST_P12_PASSWORD` に入れる
+
+### 2-4. App Store 用のプロファイルを作る
+
+1. Developer サイトの「Profiles」→「+」
+2. 種類は **App Store Connect**（Distribution の中）を選ぶ
+3. App ID は `com.wadomedo.gatlingnyan` を選ぶ（無ければ先に「Identifiers」で作る）
+4. 証明書は、2-2 で作った **Apple Distribution** を選ぶ
+5. プロファイル名（例: `GatlingNyan AppStore`）を付けて生成 →「.mobileprovision」をダウンロードする
+   - 名前は何でもよい。CI が中身から自動で読む
+   - 証明書を作り直したら、プロファイルも作り直す
+
+### 2-5. ファイルを GitHub に入れやすい形（Base64）に変える
+
+Base64 は、ファイルを文字の列に書き換える方法（GitHub の Secrets は文字しか入れられないため）。
+
+PowerShell の例（Windows）:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("dist.p12")) | Set-Clipboard
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("GatlingNyan AppStore.mobileprovision")) | Set-Clipboard
+```
+
+- 1行ずつ、コピーしたものを次の Secret に貼る（貼ったら次のコピーをする）
+
+Git Bash の例:
+
+```bash
+base64 -w0 dist.p12
+base64 -w0 "GatlingNyan AppStore.mobileprovision"
+```
+
+## 3. GitHub Secrets に入れる
 
 GitHub のリポジトリ `shinshoma02-bot/gatling-nyan` を開く →「Settings」→「Secrets and variables」→「Actions」→「New repository secret」。
 
@@ -42,27 +102,36 @@ GitHub のリポジトリ `shinshoma02-bot/gatling-nyan` を開く →「Setting
 | `ASC_KEY_ID` | 1で控えた Key ID | Secret |
 | `ASC_ISSUER_ID` | 1で控えた Issuer ID | Secret |
 | `ASC_KEY_P8` | `.p8` ファイルの中身を**まるごと**（`BEGIN` と `END` の行を含む、改行もそのまま） | Secret |
+| `ASC_DIST_P12_BASE64` | 2-5 で作った p12 の Base64 | Secret |
+| `ASC_DIST_P12_PASSWORD` | 2-3 で付けた p12 のパスワード | Secret |
+| `ASC_PROFILE_BASE64` | 2-5 で作ったプロファイルの Base64 | Secret |
 
 - メモ帳で `.p8` を開き、全部コピーして貼る（余計な空白や、途中で切らないこと）
-- Team ID（3Y95F95ZYQ）は秘密ではないので、Secret にしない。ワークフローと `app/ios/` の設定ファイルに入っている
+- Team ID（3Y95F95ZYQ）と Bundle ID（com.wadomedo.gatlingnyan）は秘密ではないので、Secret にしない。ワークフローと `app/ios/` の設定ファイルに入っている
 - 値は一度入れると画面では見えなくなる。間違えたら上書きする
+- 入れ終わったら、手元の `dist.key`・`dist.p12`・`.mobileprovision` と Base64 のメモは消す（秘密なので残さない）
 
-## 3. 動いているか確かめる
+## 4. 動いているか確かめる
 
 - **段階1**: `main` か作業ブランチへ push すると、Actions の「iOS build」が動く。「1. コンパイル確認（署名なし）」が緑（成功）なら通っている
 - **段階2**: シークレットを入れた後、Actions 画面で「iOS build」→「Run workflow」を押す。「2. 署名・Archive・アップロード」が緑なら、App Store Connect の「TestFlight」に新しいビルドが出る（処理に数十分かかることがある）
+- 途中で止まった時の目安
+  - 「配布用の証明書が見つかりません」→ p12 のパスワード、または p12 の作り方（2-3）を確かめる
+  - 「プロファイルのアプリ番号が違います」→ プロファイルの App ID が `com.wadomedo.gatlingnyan` か確かめる（2-4）
+  - 「Provisioning profile … doesn't include signing certificate」→ プロファイルの証明書が、p12 の証明書と同じか確かめる（作り直したら、プロファイルも作り直す）
+  - 証明書の上限に当たった → 古い証明書を取り消す
 
 ## 注意（提出の前に必ず）
 
 - **テスト広告の切り替え**: `js/config.js` の `CONFIG.ads.testMode` は今 `true`（テスト広告）。審査へ出す前に `false` にする（`app/store/submission-checklist.md` の E0）。CI は切り替えない
 - **ビルド番号**: アップロードのビルド番号は `GITHUB_RUN_NUMBER`（実行のたびに増える番号）。同じ番号は二度と上げられないので、やり直す時も番号が増えるようにする
-- **ログ**: アップロードのログには、Apple の ID や鍵の情報は出さないようにしている（鍵のファイルは、終わったら消す）
+- **ログ**: アップロードのログには、Apple の ID や鍵の情報は出さないようにしている（鍵・p12・プロファイルのファイルは、使い終わったら消す）
 - **Xcode の版**: GitHub の Mac は、入っている Xcode を自動で一番新しく選ぶ。Capacitor 8 が求める版より古いと、ここで失敗する。その時はワークフローの Xcode の選び方を見直す
+- **アドホック署名は使わない**: 今の Xcode（iOS 26.5 の SDK）は、アドホック署名の Archive を拒否する
 
 ## 未確認（この段階では）
 
-- このワークフローは、作った時点では Mac 上で実際に動かしていない。初回の実行結果で、次の点を確かめる
-  - Xcode の自動選択で、Capacitor 8 が通るか
-  - Xcode の「App」スキーム（共有のスキーム）がリポジトリにないため、自動で作られるものを使っている。見つからないと `xcodebuild -list` の所に出ないので、そこで気づける
-  - SPM（Swift のパッケージ）の取得（GitHub からの取り寄せ）が通るか
-- 段階2の署名・アップロードは、シークレットを入れて、初回は手動実行で確かめる
+- このワークフローの段階2（配布用の署名・書き出し・アップロード）は、まだ実際には通っていない。手動実行で確かめる
+- SPM（Swift のパッケージ）の取得（GitHub からの取り寄せ）が通るか（段階1で確認済みなら、この項目は外してよい）
+- 2027年4月以降は、アップロードに iOS 27 の SDK が必要になる（今は警告だけ）
+- AdMob のフレームワーク（GoogleMobileAds など）の dSYM（デバッグ用の記号表）が無い警告が出ることがある。アップロードは止まらない
