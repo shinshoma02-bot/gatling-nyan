@@ -209,7 +209,9 @@ jobs:
       - name: Archive（配布用の証明書で、手動で署名する）
         # 開発用（Development）の署名は端末が無いと作れないので使わない。
         # アドホック署名（identity "-"）は iOS 26.5 の SDK で拒否されるので使わない。
-        # 配布用の証明書とプロファイルを、名前で指定して署名する。
+        # 手動署名の設定（証明書・CODE_SIGN_STYLE・プロファイル）は、Xcode の App ターゲットの Release だけに書いてある。
+        # ここで全ターゲットに渡すと、Capacitor の SPM パッケージが「プロファイルは使えない」と怒るので、
+        # プロファイル名は CI_PROFILE_NAME という別の変数で渡し、App ターゲットがそれを参照する。
         # ビルド番号は、実行のたびに増える番号（GITHUB_RUN_NUMBER）にする（同じ番号は上げられないため）
         run: |
           xcodebuild archive \
@@ -219,9 +221,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="Apple Distribution" \
-            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            CI_PROFILE_NAME="$PROFILE_NAME" \
             CODE_SIGNING_ALLOWED=YES \
             CODE_SIGNING_REQUIRED=YES \
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
