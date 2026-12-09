@@ -41,6 +41,7 @@ const game = {
   adWatched: false,      // このリザルトで広告を見たか（見たら、報酬を選ぶ。ボタンは出さない）
   adPanel: null,         // 報酬の選択の画面（{ runId, stage: 'pick' | 'roulette' }）。null = 出していない
   roulette: null,        // ルーレット（{ runId, item, spinAt }）。結果は回す前に決める
+  stageHintAt: null,     // ステージ名をタップした時刻（performance.now）。解放の吹き出しを出す時間に使う
   revivedThisRun: false, // このランで復活を使ったか（1ランに1回）
   reviving: false,       // 復活の広告を見ている途中か
   dailyBusy: false,      // タイトルの1日1回ボーナスの広告を見ている途中か
@@ -666,6 +667,8 @@ function doAction(action) {
       const i = open.findIndex((s) => s.id === game.stageId);
       selectStage(open[(i + 1) % open.length].id);
     }
+    // 解放の案内を、吹き出しで少しだけ出す（次に開くステージが残っている時だけ。タイトル画面で描く）
+    game.stageHintAt = performance.now();
   }
   Sound.play('click');
 }

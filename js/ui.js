@@ -641,6 +641,31 @@ function buttonLayout(w, h, labels, y0) {
   return labels.map((l, i) => ({ x: (w - bw) / 2, y: y0 + i * (bh + gap), w: bw, h: bh, ...l }));
 }
 
+// ステージ名の吹き出し（解放の案内）。ステージ名ボタンの近くに出す。横長は左向きの矢印でボタンを指す
+function drawStageBubble(ctx, L, label, alpha) {
+  const b = L.stageBubble;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = 'rgba(14,16,34,0.92)';
+  ctx.strokeStyle = '#ffd34e';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(b.x, b.y, b.w, b.h, 10);
+  ctx.fill();
+  ctx.stroke();
+  if (L.land) {   // 矢印（ボタン側）
+    const ax = b.x, ay = b.y + b.h / 2;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay - 7); ctx.lineTo(ax - 9, ay); ctx.lineTo(ax, ay + 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  // 文字（吹き出しと同じ透明度）
+  text(ctx, label, b.x + b.w / 2, b.y + (b.h - 14) / 2, `${FONT_BODY} 12px ${FONT_STACK}`, '#eef0fb', 'center');
+  ctx.restore();
+}
+
 // タイトル画面
 // 画像: キービジュアル（撃っている猫）・確定テロップ（飛翔中も同じ絵をぼかして使う）・アニメ用（フラッシュ・硝煙・薬莢）
 // 登場: 正面の走りで右奥から寄る → 横向きに回る → 急停止 → 銃口から打ち出し → テロップが手前へ飛んで中央に収まる
@@ -767,6 +792,11 @@ function titleLayout(w, h) {
     // 解放のヒントとエンドレスの記録（ボタンの下）。横長は猫の足元の下（中央は猫の下に合わせる）
     hintY: land ? chipsBottom + 14 : btn.y3 + 66,
     hintX: land ? chips[0].x + chips[0].w / 2 : w / 2,
+    // ステージ名ボタン（右の半分）と、解放の吹き出し（タップの時だけ出る）。横長はボタンの右、縦長は下（LINEの下）
+    stageBtn: { x: btn.x0 + (btn.bw - 14) / 2 + 14, y: btn.y2, w: (btn.bw - 14) / 2, h: 48 },
+    stageBubble: land
+      ? { x: btn.x0 + (btn.bw - 14) / 2 + 14 + (btn.bw - 14) / 2 + 12, y: btn.y2 + 4, w: 230, h: 40 }
+      : { x: (w - 230) / 2, y: btn.y3 + 66, w: 230, h: 40 },
   };
 }
 
@@ -1204,18 +1234,22 @@ function drawTitle(ctx, game, w, h) {
     text(ctx, lbl, c.x + 12, c.y + (c.h - 14) / 2, `${FONT_BODY} 12px ${FONT_STACK}`, '#ffe9a8', 'left');
     text(ctx, `${val}`, c.x + c.w - 12, c.y + (c.h - 26) / 2, `${FONT_HEAD} 22px ${FONT_STACK}`, '#ffffff', 'right');
   });
-  // 解放のヒント: 次のステージが、どれをクリアすれば開くか
+  // 解放の案内: 次のステージが、どれをクリアすれば開くか。常時は出さず、ステージ名をタップした時だけ吹き出しで少し出す
   const lockedI = STAGE_IDS.findIndex((id) => !game.save.unlocked[id]);
-  if (lockedI > 0) {
-    const prev = stageCfg(STAGE_IDS[lockedI - 1]).name;
-    const next = stageCfg(STAGE_IDS[lockedI]).name;
-    // ボタンの列（ステージ・音）の下に置く（猫の絵とは重ならない場所）
-    text(ctx, `「${prev}」をクリアで「${next}」が開く`, L.hintX, L.hintY, `${FONT_BODY} 12px ${FONT_STACK}`, '#aab', 'center');
+  if (lockedI > 0 && game.stageHintAt !== null) {
+    const age = (performance.now() - game.stageHintAt) / 1000;
+    const shown = CONFIG.title.stageHintSec;
+    if (age >= 0 && age < shown) {
+      const prev = stageCfg(STAGE_IDS[lockedI - 1]).name;
+      const next = stageCfg(STAGE_IDS[lockedI]).name;
+      const fade = Math.min(1, (shown - age) / 0.6);   // 最後の0.6秒で消える
+      drawStageBubble(ctx, L, `「${prev}」をクリアで「${next}」が開く`, fade * textA);
+    }
   }
   // エンドレスの最長生存時間（このステージ）
   const bestSec = game.save.endless[game.stageId] || 0;
   if (bestSec > 0) {
-    text(ctx, `エンドレス最長 ${mmssOf(bestSec)}`, L.hintX, L.hintY + (lockedI > 0 ? 16 : 0), `${FONT_BODY} 12px ${FONT_STACK}`, '#aab', 'center');
+    text(ctx, `エンドレス最長 ${mmssOf(bestSec)}`, L.hintX, L.hintY, `${FONT_BODY} 12px ${FONT_STACK}`, '#aab', 'center');
   }
   ctx.globalAlpha = 1;
 
