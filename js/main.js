@@ -31,7 +31,7 @@ const game = {
   earned: 0,         // 今の結果で増えたおやつポイント
   pointsCounted: 0,  // このプレイで、おやつポイントに数え終わった経験値（重ねて数えない）
   titleCat: new Player(0, 0),
-  settingsPage: 'top',   // 設定の画面: 'top' | 'control' | 'sound' | 'buttons'
+  settingsPage: 'top',   // 設定の画面: 'top' | 'control' | 'sound' | 'buttons' | 'credit'
   settingsFrom: 'title', // 設定を開いた元（もどる先）: 'title' | 'pause'
   settingsPreview: null, // 試し場の矩形（描いた時に決まる）
   trial: { L: null, R: null, F: null },   // 試し場で触っている指
@@ -579,6 +579,14 @@ function openExternal(url) {
   else window.open(url, '_blank', 'noopener');
 }
 
+// メールを開く（アプリ版・Web版とも、mailto: へ移る。メールアプリが開く）
+function mailtoUrl(addr) {
+  return 'mailto:' + addr;
+}
+function openMail(addr) {
+  window.location.href = mailtoUrl(addr);
+}
+
 function doAction(action) {
   // 押せないボタン（無効）は、押しても何も起きない（沈みも音もなし）
   const b = game.buttons.find((r) => r.action === action);
@@ -588,6 +596,7 @@ function doAction(action) {
   if (action === 'start') { game.start(); Bgm.setMode('main'); }
   else if (action === 'title') { game.screen = 'title'; game.titleT = 0; Bgm.setMode('title'); }
   else if (action === 'line') openExternal(CONFIG.line.url);
+  else if (action === 'contactMail') openMail(CONFIG.credit.contact);
   else if (action === 'settings') openSettings('title');
   else if (action === 'guide') { game.screen = 'guide'; game.guide.scroll = 0; game.guide.drag = null; }
   else if (action === 'guideBack') { game.screen = 'title'; game.titleT = titleIntroEnd(); Bgm.setMode('title'); }

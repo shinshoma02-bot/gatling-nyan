@@ -127,6 +127,8 @@ const CONFIG = {
   },
   // 広告除去（買い切り）の商品（App Store Connect で作る。課金の仕組みは、まだつないでいない）
   iap: { removeAdsProductId: 'com.wadomedo.gatlingnyan.removeads' },
+  // クレジット・お問い合わせ（設定の画面）。メールアドレスは、タップでメールアプリが開く
+  credit: { maker: 'ワドメ堂', music: 'MusMus', contact: 'info@wadome-do.com' },
   // ポーズ中のBGMの大きさ（今の音量に掛ける。1 = 下げない）
   pause: { bgmDuck: 0.25 },
   control: {

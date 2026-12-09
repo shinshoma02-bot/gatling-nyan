@@ -2,7 +2,7 @@
 // タイトルからも、ポーズからも同じ画面を使う（game.settingsFrom で、もどる先を決める）。
 // 押した設定は、すぐ保存する。音量は今流れている曲・効果音で、すぐ大きさが分かる。
 
-const SET_TITLES = { top: '設定', control: '操作方法', sound: '音・BGM', buttons: 'ボタンの大きさ' };
+const SET_TITLES = { top: '設定', control: '操作方法', sound: '音・BGM', buttons: 'ボタンの大きさ', credit: 'クレジット・お問い合わせ' };
 
 // 文字を幅に合わせて折り返す（日本語は文字の切れ目で折る）
 function wrapJa(ctx, s, maxW) {
@@ -123,6 +123,7 @@ function drawSettings(ctx, game, w, h) {
   else if (page === 'control') drawSettingsControl(ctx, game, w, h);
   else if (page === 'sound') drawSettingsSound(ctx, game, w, h);
   else if (page === 'buttons') drawSettingsButtons(ctx, game, w, h);
+  else if (page === 'credit') drawSettingsCredit(ctx, game, w, h);
   // もどるは左上の角。項目の画面では一覧へ、トップでは元の画面へ
   game.buttons.push({ x: 12, y: 12, w: 112, h: 36, label: 'もどる', action: 'settingsBack' });
   for (const b of game.buttons) drawButton(ctx, b);
@@ -138,12 +139,28 @@ function drawSettingsTop(ctx, game, w, h) {
     { label: `操作方法：${CONFIG.control.names[s.control]}`, action: 'settingsPage:control' },
     { label: `音・BGM：BGM ${s.vol.bgm}%・効果音 ${s.vol.sfx}%`, action: 'settingsPage:sound' },
     { label: `ボタンの大きさ：${S.sizeNames[s.btnSize]}`, action: 'settingsPage:buttons' },
+    { label: 'クレジット・お問い合わせ', action: 'settingsPage:credit' },
   ];
   // アプリ版だけ: 広告を消す（買い切り）。課金はまだつないでいないので、準備中（押せない）
   if (Ads.plugin()) rows.push({ label: '広告を消す（買い切り）：準備中', action: 'adsRemove', disabled: true });
-  rows.forEach((r, i) => game.buttons.push({ x, y: 120 + i * 64, w: bw, h: 50, label: r.label, action: r.action, disabled: !!r.disabled }));
-  const hintY = 120 + rows.length * 64 + 6;
-  text(ctx, '項目を選ぶと、その画面で設定できます', w / 2, hintY, `${FONT_BODY} 13px ${FONT_STACK}`, '#cfd6f0', 'center');
+  // 行の間隔は、画面の高さに合わせて詰める（4〜5行でも、下の端からはみ出さない）。広い画面では今と同じ 64px
+  const step = Math.min(64, (h - 110 - 44) / rows.length);
+  const rowH = Math.min(50, step - 10);
+  rows.forEach((r, i) => game.buttons.push({ x, y: 110 + i * step, w: bw, h: rowH, label: r.label, action: r.action, disabled: !!r.disabled }));
+  const hintY = 110 + (rows.length - 1) * step + rowH + 12;
+  if (hintY + 16 <= h) text(ctx, '項目を選ぶと、その画面で設定できます', w / 2, hintY, `${FONT_BODY} 13px ${FONT_STACK}`, '#cfd6f0', 'center');
+}
+
+// クレジット・お問い合わせ: 製作と音楽（読むだけの文字）、お問い合わせは押すとメールアプリが開く
+function drawSettingsCredit(ctx, game, w, h) {
+  const C = CONFIG.credit;
+  const bw = Math.min(460, w * 0.9);
+  const x = (w - bw) / 2;
+  [`製作：${C.maker}`, `音楽：${C.music}`].forEach((s, i) => {
+    text(ctx, s, w / 2, 116 + i * 34, `${FONT_HEAD} 18px ${FONT_STACK}`, '#ffffff', 'center');
+  });
+  game.buttons.push({ x, y: 200, w: bw, h: 50, label: `お問い合わせ：${C.contact}`, action: 'contactMail' });
+  text(ctx, 'お問い合わせを押すと、メールアプリが開きます', w / 2, 264, `${FONT_BODY} 13px ${FONT_STACK}`, '#cfd6f0', 'center');
 }
 
 // 操作方法: 3つから選ぶ。下に今の方法の説明。右（横長）か下（縦長）に試し場
