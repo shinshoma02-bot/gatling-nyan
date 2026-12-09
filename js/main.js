@@ -38,6 +38,13 @@ const game = {
   pauseConfirm: false,   // ポーズの「タイトルへもどる」の確認中か
   doubled: false,        // このランで、広告でおやつポイントを2倍にしたか（1ランに1回）
   doubling: false,       // 広告を見ている途中か（二重に出さない）
+  adWatched: false,      // このリザルトで広告を見たか（見たら、報酬を選ぶ。ボタンは出さない）
+  adPanel: null,         // 報酬の選択の画面（{ runId, stage: 'pick' | 'roulette' }）。null = 出していない
+  roulette: null,        // ルーレット（{ runId, item, spinAt }）。結果は回す前に決める
+  revivedThisRun: false, // このランで復活を使ったか（1ランに1回）
+  reviving: false,       // 復活の広告を見ている途中か
+  dailyBusy: false,      // タイトルの1日1回ボーナスの広告を見ている途中か
+  churuCarried: 0,       // 次のランから持ち越したちゅーる（今のランで、まだ使っていない分）
   runId: 0,              // ラン（1回のプレイ）の番号。広告の途中でランが変わっても、別のランに付けない
   guide: { cat: 'enemy', scroll: 0, max: 0, drag: null },   // ガイドの画面（カテゴリ・スクロール）
   runControl: 'twin',    // 今のプレイの操作方法（プレイ中は変えない。次のプレイから効く）
@@ -169,6 +176,9 @@ function loadSave() {
   s.btnSize = V.sizeIds.includes(s.btnSize) ? s.btnSize : V.sizeDefault;
   // 広告を消す（買い切り）を買ったか。買っていれば、リワード広告のボタンは出さない
   s.adsRemoved = !!s.adsRemoved;
+  // 次のランへ持ち越すもの（ちゅーるの本数・最初の経験値）と、タイトルの1日1回ボーナスを受け取った日（'YYYY-MM-DD'）
+  s.carry = { churu: Math.max(0, Math.floor(Number(s.carry?.churu) || 0)), xp: Math.max(0, Number(s.carry?.xp) || 0) };
+  s.dailyDate = typeof s.dailyDate === 'string' ? s.dailyDate : '';
   return s;
 }
 
@@ -209,12 +219,18 @@ function newRun() {
   game.runId += 1;
   game.doubled = false;
   game.doubling = false;
+  game.adWatched = false;
+  game.adPanel = null;
+  game.roulette = null;
+  game.revivedThisRun = false;
+  game.reviving = false;
   // このプレイの操作方法は、ここで決めて固定する（プレイ中に設定で変えても、今のランは変わらない）
   input.setMode(game.save.control);
   game.runControl = game.save.control;
   game.up = { n: {} };
   game.player = new Player(CONFIG.room.w / 2, CONFIG.room.h * 0.75);
   game.player.gatling = new Gatling(game.up.n);
+  game.player.invulT = 0;         // 復活の直後の無敵（秒）
   game.enemies = new EnemyManager();
   game.bullets = [];
   game.snacks = [];
@@ -222,7 +238,7 @@ function newRun() {
   game.time = 0;
   game.dying = null;      // やられアニメの経過時間（null = 倒れていない）
   game.level = 1;
-  game.xp = 0;
+  game.xp = takeCarryAtStart();   // 次のランへ持ち越した経験値（最初のレベルアップが早くなる。点数には数えない）
   game.totalXp = 0;
   game.pendingLevels = 0;
   game.levelUp = null;
@@ -306,9 +322,10 @@ function update(dt) {
   if (game.dying !== null) {
     game.dying += dt;
     game.player.downT = game.dying;
-    if (game.dying >= downTotalSec()) endRun('over');
+    if (game.dying >= downTotalSec()) afterDown();   // 復活できるなら復活の画面へ。そうでなければ結果へ
     return;
   }
+  if (game.player.invulT > 0) game.player.invulT = Math.max(0, game.player.invulT - dt);
   game.time += dt;
   updateEvents(dt);
 
@@ -375,6 +392,13 @@ function update(dt) {
   Bgm.setMode(game.bossDown && !game.endless ? null : (game.enemies.list.some((e) => e.kind === 'boss') ? 'boss' : 'main'));
 
   // 5. 体力の減りと、レベルアップ・終わりの判定
+  // 無敵（復活の直後）: この間は体力が減らない
+  if ((p.invulT || 0) > 0 && p.hp < game.lastHp) p.hp = game.lastHp;
+  // 持ち越したちゅーる: 体力がこの割合以下になったら、1本だけ自動で回復する（やられる前に）
+  if (game.churuCarried > 0 && p.hp > 0 && p.hp <= p.maxHp * CONFIG.ads.carryChuru.triggerFrac) {
+    game.churuCarried = 0;
+    game.healPlayer(p.maxHp * CONFIG.ads.carryChuru.healFrac);
+  }
   if (p.hp < game.lastHp) { Sound.play('hurt'); Feedback.hurt(); p.hurt(); }
   game.lastHp = p.hp;
   if (p.hp <= 0) {
@@ -450,6 +474,9 @@ function endRun(kind) {
 function startEndless() {
   // エンドレスで続けるのは、新しいランの分（おやつ2倍は、続けた分の中で、また選べる）
   game.doubled = false;
+  game.adWatched = false;
+  game.adPanel = null;
+  game.roulette = null;
   game.endless = true;
   game.endlessRun = true;
   game.endlessT = 0;
@@ -541,7 +568,7 @@ function render() {
   for (const b of game.bullets) b.draw(ctx);
   game.subs.draw(ctx, game.player);
   // 終わりの画面では猫の絵を描かない（結果の文字の後ろに透けないように）
-  if (game.screen === 'play' || game.screen === 'pause') {
+  if (game.screen === 'play' || game.screen === 'pause' || game.screen === 'revive') {
     game.player.draw(ctx);
     game.player.fx.draw(ctx, game.player);
   }
@@ -568,6 +595,7 @@ function render() {
     }
   }
   if (game.screen === 'pause') drawPause(ctx, game, screenW, screenH);
+  if (game.screen === 'revive') drawRevive(ctx, game, screenW, screenH);
   if (game.screen === 'over' || game.screen === 'clear') drawEnd(ctx, game, screenW, screenH);
 }
 
@@ -616,7 +644,15 @@ function doAction(action) {
   else if (action === 'shopBack') { game.screen = 'title'; game.titleT = titleIntroEnd(); game.permConfirm = false; Bgm.setMode('title'); }
   else if (action === 'endless') startEndless();
   else if (action === 'gcBoards') GameCenter.openBoards();
-  else if (action === 'adDouble') doubleEarned();
+  else if (action === 'adDouble') watchResultAd();
+  else if (action === 'pickDouble') pickResultReward('double');
+  else if (action === 'pickChuru') pickResultReward('churu');
+  else if (action === 'pickRoulette') pickResultReward('roulette');
+  else if (action === 'rouletteSpin') rouletteSpin();
+  else if (action === 'rouletteGet') rouletteReceive();
+  else if (action === 'reviveAd') watchRevive();
+  else if (action === 'reviveSkip') { if (game.screen === 'revive') endRun('over'); }
+  else if (action === 'dailyAd') watchDaily();
   else if (action.startsWith('buy:')) buyPerm(action.slice(4));
   // 初期化は、押した直後には実行しない（確認を挟む）
   else if (action === 'permReset') game.permConfirm = true;
@@ -663,22 +699,6 @@ function setBtnSize(id) {
   if (!CONFIG.settings.sizeIds.includes(id)) return;
   game.save.btnSize = id;
   applySettings();
-  writeSave();
-}
-
-// リザルトの「広告を見ておやつ2倍」: 最後まで見て報酬をもらえたら、このランのおやつポイントを、もう1回分足す。
-// 1ランに1回だけ。ポイントは、この時に一度だけ足す（結果の時に、すでに数えた分は変えない）
-async function doubleEarned() {
-  if (game.doubled || game.doubling || !(game.earned > 0) || !Ads.available(game.save)) return;
-  game.doubling = true;
-  const run = game.runId;
-  const ok = await Ads.showReward();
-  game.doubling = false;
-  // 途中で別のランに変わっていたら、付けない。報酬が無い（途中で閉じた等）も付けない
-  if (!ok || run !== game.runId || game.doubled) return;
-  game.doubled = true;
-  game.save.points += game.earned;
-  game.earned *= 2;
   writeSave();
 }
 

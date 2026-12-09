@@ -712,6 +712,17 @@ function titleLayout(w, h) {
     const y1 = kvY + 726 * ks + 14;
     btn = { x0: (w - bw) / 2, bw, y1, y2: y1 + 62, y3: y1 + 124 };
   }
+  // 1日1回のボーナス（広告）: 横長は、ロゴに重ならない右上の段（重なるなら右下）。縦長は、ボタンの列の下
+  const dailyW = 190;
+  let daily;
+  if (land) {
+    const telopRight = w / 2 + tw / 2;
+    daily = w - 12 - dailyW >= telopRight + 8
+      ? { x: w - 12 - dailyW, y: 56, w: dailyW, h: 34 }
+      : { x: w - 12 - dailyW, y: h - 64, w: dailyW, h: 34 };
+  } else {
+    daily = { x: btn.x0, y: btn.y3 + 62, w: btn.bw, h: 48 };
+  }
   return {
     land,
     telop: { cx: w / 2, cy: telopTop + th / 2, w: tw, h: th },
@@ -722,6 +733,7 @@ function titleLayout(w, h) {
     subY: telopBottom + 8,
     hiscoreY: telopBottom + 26,
     btn,
+    daily,
     // 解放のヒントとエンドレスの記録（ボタンの下）。横長は猫の足元の下（中央は猫の下に合わせる）
     hintY: land ? h - 30 : btn.y3 + 66,
     hintX: land ? kvX + K / 2 : w / 2,
@@ -1176,6 +1188,12 @@ function drawTitle(ctx, game, w, h) {
       { x: x0, y: y2, w: half, h: 48, label: '強化', action: 'shop' },
       { x: x0 + half + 14, y: y2, w: half, h: 48, label: open.length > 1 ? `${cur} ▶` : cur, action: 'stage', disabled: open.length < 2 },
       ...titleLineButtons(w, h, L),
+      ...(Ads.available(game.save) ? [{
+        ...L.daily,
+        label: dailyClaimable() ? `広告を見ておやつ +${CONFIG.ads.dailyPt}pt` : '今日のボーナスは受け取り済み',
+        action: 'dailyAd',
+        disabled: !dailyClaimable() || game.dailyBusy,
+      }] : []),
       { x: w - 124, y: 12, w: 112, h: 36, label: '設定', action: 'settings' },
       { x: w - 244, y: 12, w: 112, h: 36, label: 'ガイド', action: 'guide' },
       // Game Center のランキング（アプリ版でサインイン済みの時だけ。Web版・未サインインでは出さない）
@@ -1212,6 +1230,60 @@ function drawTitle(ctx, game, w, h) {
   // 操作の説明は、タイトルには出さない（操作方法は設定・ガイドで見られる）
   game.titleHelpBox = null;
   ctx.restore();
+}
+
+// やられた（復活の画面）: 後ろの世界は止めたまま。広告を見ると、体力が半分で戻る（1ランに1回）
+function drawRevive(ctx, game, w, h) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+  outlinedText(ctx, 'やられた…', w / 2, h * 0.16, `${FONT_HEAD} 36px ${FONT_STACK}`, '#9fb0d0', 'center');
+  outlinedText(ctx, `広告を見ると、体力が半分で戻ります（${CONFIG.ads.revive.invulSec}秒は無敵）`, w / 2, h * 0.16 + 46, `${FONT_BODY} 15px ${FONT_STACK}`, '#eef0fb', 'center');
+  outlinedText(ctx, 'このランは、1回だけ復活できます', w / 2, h * 0.16 + 70, `${FONT_BODY} 13px ${FONT_STACK}`, '#ccd3ee', 'center');
+  game.buttons = endButtonLayout(w, h, [
+    { label: '広告を見て復活', action: 'reviveAd', primary: true },
+    { label: 'リザルトへ', action: 'reviveSkip' },
+  ], h * 0.5);
+  for (const b of game.buttons) drawButton(ctx, b);
+}
+
+// 広告を見た後の報酬の選択（A・B・C）。C を選んだら、ルーレット（回す → 受け取る）へ
+function drawAdPanel(ctx, game, w, h) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+  if (game.roulette) return drawRoulette(ctx, game, w, h);
+  const top = h * 0.22;
+  outlinedText(ctx, '報酬を選ぶ（1つだけ）', w / 2, top, `${FONT_HEAD} 24px ${FONT_STACK}`, '#ffd34e', 'center');
+  const d = `${FONT_BODY} 13px ${FONT_STACK}`;
+  outlinedText(ctx, 'A: このランのおやつを2倍 ／ B: 次のランをちゅーる1本つきで', w / 2, top + 34, d, '#eef0fb', 'center');
+  outlinedText(ctx, 'C: ルーレットを回して、ランダムに1つ受け取る', w / 2, top + 54, d, '#eef0fb', 'center');
+  game.buttons = endButtonLayout(w, h, [
+    { label: 'A　おやつ2倍', action: 'pickDouble' },
+    { label: 'B　ちゅーる持ち越し', action: 'pickChuru' },
+    { label: 'C　ルーレット', action: 'pickRoulette', primary: true },
+  ], top + 84);
+  for (const b of game.buttons) drawButton(ctx, b);
+}
+
+// ルーレット: 回すと、項目が次々に切り替わって、最後に当たりが出る。結果は回す前に決めてある
+function drawRoulette(ctx, game, w, h) {
+  const R = game.roulette;
+  const now = performance.now();
+  const done = rouletteDone(now);
+  const spinning = !!R.spinAt && !done;
+  const items = CONFIG.ads.roulette.items;
+  let label = 'ルーレット';
+  if (done) label = R.item.label;
+  else if (spinning) label = items[Math.floor((now - R.spinAt) / 90) % items.length].label;
+  outlinedText(ctx, 'ルーレット', w / 2, h * 0.2, `${FONT_HEAD} 26px ${FONT_STACK}`, '#ffd34e', 'center');
+  outlinedText(ctx, label, w / 2, h * 0.42, `${FONT_HEAD} 26px ${FONT_STACK}`, done ? '#ffd34e' : '#eef0fb', 'center');
+  if (done) game.buttons = endButtonLayout(w, h, [{ label: '受け取る', action: 'rouletteGet', primary: true }], h * 0.6);
+  else if (spinning) game.buttons = [];
+  else game.buttons = endButtonLayout(w, h, [{ label: '回す', action: 'rouletteSpin', primary: true }], h * 0.6);
+  for (const b of game.buttons) drawButton(ctx, b);
 }
 
 // 終わりの画面（ゲームオーバー・クリア）
@@ -1276,6 +1348,7 @@ function endColumn(w, h, cleared, hasRec, hasCorner, btnBlock) {
     ['tier', 24, 12],
     ['rec', hasRec ? 22 : 16, 6],
     ['info', 13, 6],
+    ['next', 13, 6],
   ];
   const catGap = 6;
   const textH = rows.reduce((a, r) => a + r[1] * LH + r[2], 0);
@@ -1319,7 +1392,7 @@ function drawEnd(ctx, game, w, h) {
   // ボタンの置き場所の見積もり（横長は一列、縦長は縦に並べる）。隅のボタン（広告・GC）の有無も含めて決める
   const btnCount = cleared ? 2 : 3;
   const btnBlock = w <= h ? btnCount * 62 - 14 : 48;
-  const hasCorner = game.earned > 0 && !game.doubled && Ads.available(game.save);
+  const hasCorner = resultAdOffer();
   const L = endColumn(w, h, cleared, game.newRecord, hasCorner, btnBlock);
   const f = L.f;
 
@@ -1402,6 +1475,21 @@ function drawEnd(ctx, game, w, h) {
   }
   Feedback.drawSparks(ctx);
 
+  // 「あと少し」: 次に買える永続強化までの不足（広告のおやつ2倍で届くなら、その旨を書く）
+  const goal = goalLine();
+  if (goal && elapsed >= countEndMs + 200) {
+    fadeIn(appear(countEndMs + 200), () => {
+      outlinedText(ctx, goal, w / 2, L.next.y, `${FONT_BODY} ${L.next.font}px ${FONT_STACK}`, '#c9d6ff', 'center');
+    });
+  }
+
+  // 広告を見た後: 報酬の選択（A・B・C）か、ルーレット。後ろの結果は暗くして、ボタンはこの画面のものだけ
+  if (game.adPanel) {
+    drawAdPanel(ctx, game, w, h);
+    ctx.restore();
+    return;
+  }
+
   // ボタン: 数え終わってから出す（押し感・3Dの見た目は今のまま）。出るまでは押せない
   const btnMs = countEndMs + 200;
   if (elapsed >= btnMs) {
@@ -1418,7 +1506,7 @@ function drawEnd(ctx, game, w, h) {
       ], btnY);
     // 広告を見ておやつポイント2倍（アプリ版・広告を消していない・まだ2倍にしていない・おやつがある時だけ）
     if (hasCorner) {
-      game.buttons.push({ x: w - 232, y: 12, w: 220, h: 40, label: '広告を見ておやつ2倍', action: 'adDouble', primary: true, disabled: game.doubling });
+      game.buttons.push({ x: w - 232, y: 12, w: 220, h: 40, label: `広告を見てもう +${game.earned}pt`, action: 'adDouble', primary: true, disabled: game.doubling });
     }
     // Game Center のランキング（左上の角。アプリ版でサインイン済みの時だけ）
     if (GameCenter.canShowBoards()) {

@@ -124,6 +124,23 @@ const CONFIG = {
     rewardId: 'ca-app-pub-9366895654732858/6603386928',      // 本番のリワード広告ユニット
     testRewardId: 'ca-app-pub-3940256099942544/1712485313',  // Google のテスト用リワード（iOS）
     doubleMul: 2,                                             // 広告を見たら、このランのおやつポイントが何倍になるか（2 = 2倍）
+    // リザルトで広告を見たあとの選択肢は、A: おやつ2倍 / B: 次ランのちゅーる持ち越し / C: ルーレット（1回の視聴で1つだけ）
+    // 復活: やられた時に広告を見ると、体力が半分で戻り、少しの間は無敵（1ランに1回）
+    revive: { hpFrac: 0.5, invulSec: 3 },
+    // 次のランへ持ち越すもの（B と ルーレット）。ちゅーるは、体力がこの割合以下になったら1回だけ自動で回復する
+    carryChuru: { triggerFrac: 0.25, healFrac: 0.4 },
+    carryXp: 3,                                               // 次のランの最初の経験値（最初のレベルアップが早くなる。レベル2まで5）
+    dailyPt: 30,                                              // タイトルの「1日1回」広告ボーナス（おやつポイント）
+    // ルーレット: weight の割合で当たる。pt = おやつポイント、double = おやつ2倍、churu = 次のランのちゅーる1本、xp = 次のランの最初の経験値
+    roulette: {
+      spinSec: 1.2,
+      items: [
+        { id: 'pt',     label: 'おやつ +30pt',             weight: 30, pt: 30 },
+        { id: 'double', label: 'おやつ2倍',                  weight: 25 },
+        { id: 'churu',  label: 'ちゅーる1本を持ち越し',     weight: 25 },
+        { id: 'xp',     label: '次のレベルアップが早い',     weight: 20 },
+      ],
+    },
   },
   // 広告除去（買い切り）の商品（App Store Connect で作る。課金の仕組みは、まだつないでいない）
   iap: { removeAdsProductId: 'com.wadomedo.gatlingnyan.removeads' },
