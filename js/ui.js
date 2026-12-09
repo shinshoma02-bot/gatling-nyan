@@ -571,28 +571,6 @@ function drawPermConfirm(ctx, w, h, spent) {
   drawConfirmPanel(ctx, w, h, '本当に初期化しますか？', `買った強化が全部なくなります（使ったおやつポイント ${spent} pt が戻ります）`);
 }
 
-// 操作方法ごとの、タイトルの遊び方（1行ずつ）
-const HELP_LINES = {
-  twin: [
-    '左下のスティックで移動',
-    '右下のスティックを倒している間だけ撃つ',
-    '倒した方向を狙う（離すと自動ねらいに戻る）',
-    'スティック以外を触っても何も起きません',
-  ],
-  auto: [
-    '左下のスティックで移動',
-    '右下の発射ボタンを押している間だけ撃つ',
-    '一番近い敵を自動でねらう',
-    'ボタン・スティック以外を触っても何も起きません',
-  ],
-  full: [
-    '左下のスティックで移動',
-    '撃つのも狙うのも自動',
-    '敵が射程に入ると撃つ（熱くなると止まり、冷えると自動で撃ち直す）',
-    'スティック以外を触っても何も起きません',
-  ],
-};
-
 // ランダムイベントの帯（始まりの2秒）と、残り時間の札（イベント中）
 function drawEventHud(ctx, game, w, h) {
   const E = CONFIG.events;
@@ -710,7 +688,7 @@ function titleLayout(w, h) {
   if (land) {
     K = Math.min(h * 0.55, w * 0.36);          // 猫の絵の一辺（px）。横長は右寄りに、足元を画面の下寄りに置く
     ks = K / 960;
-    kvX = w * 0.56 - K / 2;
+    kvX = w * 0.62 - K / 2;
     kvY = h * 0.86 - 726 * ks;                 // 絵の中の 726 が猫の足元
   } else {
     K = Math.min(w * 0.92, h * 0.44);
@@ -1227,41 +1205,12 @@ function drawTitle(ctx, game, w, h) {
   // 利用条件の表記（BGMの作者。小さく右下の隅に）
   ctx.save();
   ctx.globalAlpha = 0.7;
-  text(ctx, CONFIG.bgm.credit, w - 10, h - 10, `${FONT_BODY} 11px ${FONT_STACK}`, '#e8e8f0', 'right');
+  // 文字の上端を基準に描くので、下の余白（11px の文字 + 余白 8px）を空けて、下端で切れないように置く
+  text(ctx, CONFIG.bgm.credit, w - 12, h - 22, `${FONT_BODY} 11px ${FONT_STACK}`, '#e8e8f0', 'right');
   ctx.restore();
 
-  // 操作の説明（幅が狭くても収まるように短く分けて書く）。下の端は今までと同じ位置に保つ
-  const help = HELP_LINES[game.save.control] || HELP_LINES.twin;
+  // 操作の説明は、タイトルには出さない（操作方法は設定・ガイドで見られる）
   game.titleHelpBox = null;
-  if (L.land) {
-    // 横長: 右の端に、縦に並べて書く（ボタンの列・猫とは重ならない）。長い行は幅の中で折り返す
-    const font = `${FONT_BODY} 13px ${FONT_STACK}`;
-    ctx.font = font;
-    const pad = 12;
-    const lh = 19;
-    const panelW = Math.min(230, w * 0.26);
-    const panelX = w - 16 - panelW;
-    const rows = [];
-    for (const line of help) for (const part of wrapJa(ctx, line, panelW - pad * 2)) rows.push(part);
-    const panelH = rows.length * lh + pad * 2;
-    // 上はテロップの下、下は右下の表記（BGMの作者）の上に収める
-    const top = L.telop.cy + L.telop.h / 2 + 12;
-    const bottom = h - 34;
-    const panelY = Math.max(top, Math.min(h * 0.5 - panelH / 2, bottom - panelH));
-    game.titleHelpBox = { x: panelX, y: panelY, w: panelW, h: panelH };
-    ctx.save();
-    ctx.globalAlpha = 0.55;
-    ctx.fillStyle = '#07060d';
-    roundRectPath(ctx, panelX, panelY, panelW, panelH, 10);
-    ctx.fill();
-    ctx.restore();
-    rows.forEach((s, i) => text(ctx, s, panelX + pad, panelY + pad + i * lh, font, '#eee', 'left'));
-  } else {
-    // 縦長・小さい横長: 下の端に、今までと同じ位置
-    help.forEach((line, i) => {
-      text(ctx, line, w / 2, h - 28 - (help.length - 1 - i) * 16, `${FONT_BODY} 13px ${FONT_STACK}`, '#ccc', 'center');
-    });
-  }
   ctx.restore();
 }
 

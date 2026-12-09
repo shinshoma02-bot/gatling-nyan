@@ -38,13 +38,8 @@ const SIZES = [[844, 390], [956, 440], [1024, 600]];
     check(`${tag}: ボタン同士が重ならない`, bad.length === 0, bad.join(' '));
 
     // 操作の説明とボタン
-    check(`${tag}: 操作の説明の箱がある`, !!box.help);
-    if (box.help) {
-      const hb = box.help;
-      const hit = box.buttons.filter((b) => overlap(hb, b)).map((b) => b.a);
-      check(`${tag}: 操作の説明が、どのボタンにも重ならない`, hit.length === 0, hit.join(','));
-      check(`${tag}: 操作の説明が、画面の中に収まる`, hb.x >= 0 && hb.y >= 0 && hb.x + hb.w <= box.W && hb.y + hb.h <= box.H, JSON.stringify(hb));
-    }
+    // 操作の説明は、タイトルには出さない（操作方法は設定・ガイドで見られる）
+    check(`${tag}: 操作の説明は出していない`, box.help === null);
     // タイトルロゴ: 装飾の左右端が、画面の中に収まる（弾みの大きさを含めても）。切り口は薄くして、硬く切れて見えないこと
     // 画面で読み込みが済んでから見る（絵が読めていないと、薄くする処理は動かない）
     await page.waitForFunction(() => TITLE_IMAGES.telop.complete && TITLE_IMAGES.telop.naturalWidth > 0);
@@ -71,7 +66,7 @@ const SIZES = [[844, 390], [956, 440], [1024, 600]];
     await page.evaluate(() => { game.screen = 'title'; game.titleT = titleIntroEnd() + 0.5; });
     await page.waitForTimeout(300);
     const help = await page.evaluate(() => game.titleHelpBox);
-    check('縦長: 操作の説明は下の端の並び（横長の箱は出さない）', help === null);
+    check('縦長: 操作の説明は出していない', help === null);
     await page.close();
   }
 
