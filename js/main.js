@@ -661,8 +661,11 @@ function doAction(action) {
   else if (action === 'stage') {
     // ステージは、解放済みのものだけを順に選ぶ
     const open = CONFIG.stages.filter((s) => game.save.unlocked[s.id]);
-    const i = open.findIndex((s) => s.id === game.stageId);
-    selectStage(open[(i + 1) % open.length].id);
+    // 切り替え先が無い（開いているのが1つだけ）時は、何も変えない（見た目だけ押せる）
+    if (open.length >= 2) {
+      const i = open.findIndex((s) => s.id === game.stageId);
+      selectStage(open[(i + 1) % open.length].id);
+    }
   }
   Sound.play('click');
 }

@@ -1230,7 +1230,7 @@ function drawTitle(ctx, game, w, h) {
     game.buttons = [
       { x: x0, y: y1, w: bw, h: 48, label: 'はじめる', action: 'start', primary: true },
       { x: x0, y: y2, w: half, h: 48, label: '強化', action: 'shop' },
-      { x: x0 + half + 14, y: y2, w: half, h: 48, label: open.length > 1 ? `${cur} ▶` : cur, action: 'stage', disabled: open.length < 2 },
+      { x: x0 + half + 14, y: y2, w: half, h: 48, label: open.length > 1 ? `${cur} ▶` : cur, action: 'stage' },   // 開いているのが1つだけの時も、押せる見た目のまま（押しても切り替え先が無いので何も起きない）
       ...titleLineButtons(w, h, L),
       ...(Ads.available(game.save) ? [{
         ...L.daily,
