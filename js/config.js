@@ -121,7 +121,7 @@ const CONFIG = {
   // 広告（AdMob・リワードだけ。アプリ版のみ。プレイ中の割り込み・バナーは出さない）
   // testMode が true の間は、Google のテスト広告を使う（開発・確認中）。本番を出す時は false にする
   ads: {
-    testMode: true,
+    testMode: false,
     rewardId: 'ca-app-pub-9366895654732858/6603386928',      // 本番のリワード広告ユニット
     testRewardId: 'ca-app-pub-3940256099942544/1712485313',  // Google のテスト用リワード（iOS）
     doubleMul: 2,                                             // 広告を見たら、このランのおやつポイントが何倍になるか（2 = 2倍）
