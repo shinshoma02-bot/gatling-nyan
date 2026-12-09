@@ -11,7 +11,7 @@ Mac を持っていないので、ビルドは GitHub Actions（GitHub が貸し
 | 2. 署名・アップロード | 自動署名で Archive → App Store Connect へ送る | GitHub Secrets の3つ（下の表） |
 
 段階2は、3つのシークレットが**全部そろった時だけ**動く。そろっていなければ、段階1だけ動いて、段階2は飛ばされる（エラーにはならない）。
-段階2は、`main` への push か、手動実行（Actions 画面の「Run workflow」）の時だけ動く。作業ブランチでは動かない。
+段階2は、**手動実行**（Actions 画面の「Run workflow」）の時だけ動く。`main` への push では動かない（アップロードは毎回、人が押して行う）。
 
 ## 1. App Store Connect で API キーを作る
 

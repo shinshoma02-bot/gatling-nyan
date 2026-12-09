@@ -109,9 +109,10 @@ jobs:
   release:
     name: 2. 署名・Archive・アップロード
     needs: [compile, check-secrets]
+    # アップロードは手動実行（Actions 画面の「Run workflow」）の時だけ。main への push では動かさない
     if: >-
       needs.check-secrets.outputs.release == 'true' &&
-      (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
+      github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 60
     env:
@@ -149,7 +150,10 @@ jobs:
           printf '%s' "$ASC_KEY_P8" > "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
           chmod 600 "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
 
-      - name: Archive（自動署名）
+      - name: Archive（署名なし。署名は書き出しの時に行う）
+        # 開発用（Development）のプロファイルは、端末が登録されていないと作れない。
+        # App Store 配布に要るのは書き出し（Export）の配布用プロファイルだけなので、Archive は署名なしで作り、
+        # 書き出しの時に自動署名（配布用の証明書・プロファイルを API キーで作る）をさせる。
         # ビルド番号は、実行のたびに増える番号（GITHUB_RUN_NUMBER）にする（同じ番号は上げられないため）
         run: |
           xcodebuild archive \
@@ -158,12 +162,10 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
-            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
 
       - name: 書き出して、App Store Connect へアップロード
         run: |
