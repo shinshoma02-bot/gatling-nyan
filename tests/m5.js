@@ -128,10 +128,11 @@ function check(name, ok, detail = '') {
       const btnRight = L.btn.x0 + L.btn.bw;
       const catLeft = L.kv.x;
       const btnsEnd = L.btn.y3 + 48;
-      return { w, h, ok: telopBottom < L.subY && btnRight < catLeft && btnsEnd < h && L.btn.y1 > telopBottom };
+      const chipsOk = L.chips.every((c) => c.x > btnRight && c.x + c.w <= w && c.x > catLeft && c.y > telopBottom);
+      return { w, h, ok: chipsOk && btnRight < catLeft && btnsEnd < h && L.btn.y1 > telopBottom && L.hintY + 30 < h };
     }
     const buttonsEnd = L.btn.y1 + 3 * 48 + 2 * 14;
-    return { w, h, ok: telopBottom < L.subY && L.hiscoreY + 18 < catHead && catFoot < L.btn.y1 && buttonsEnd < h - 140 };
+    return { w, h, ok: L.chips.every((c) => c.y > telopBottom && c.y + c.h < catHead) && catFoot < L.btn.y1 && buttonsEnd < h - 140 };
   }));
   check('タイトル画面の配置が重ならない（スマホ・PC）', layouts.every((l) => l.ok), JSON.stringify(layouts));
 
@@ -283,11 +284,11 @@ function check(name, ok, detail = '') {
     titleSoundsBetween(0, 3);
     ac.createBufferSource = cs; ac.createOscillator = co;
     Sound.enabled = true;
-    // 説明文の透明度: 登場の間は 0、収まった後は 1
+    // 文字（ハイスコアのチップ）の透明度: 登場の間は 0、収まった後は 1
     const alphas = {};
     const origText = text;
     const cv = document.createElement('canvas'); const c2 = cv.getContext('2d');
-    text = (ctx, str, x, y) => { if (str.startsWith('ガトリング')) alphas.sub = alphas.sub ?? [], alphas.sub.push(ctx.globalAlpha); };
+    text = (ctx, str, x, y) => { if (str.startsWith('ハイスコア')) alphas.sub = alphas.sub ?? [], alphas.sub.push(ctx.globalAlpha); };
     const at = (t) => { game.titleT = t; drawTitle(c2, game, 390, 844); };
     at(0.5); const a1 = alphas.sub.pop();
     at(land + 0.6); const a2 = alphas.sub.pop();
@@ -296,7 +297,7 @@ function check(name, ok, detail = '') {
   });
   check('音: 走り・足音・発射・飛翔・着地の音がある', ['titleWind', 'titleStep', 'titleShot', 'titleWhoosh', 'titleLand', 'titleRatchet'].every((n) => fx.names.includes(n)), fx.names.join(','));
   check('音OFFの時は、音を1つも鳴らさない', fx.nodes === 0, `nodes=${fx.nodes}`);
-  check('説明文は登場の間は隠れ、収まってから出る', fx.a1 === 0 && fx.a2 === 1, `a1=${fx.a1} a2=${fx.a2}`);
+  check('チップの文字は登場の間は隠れ、収まってから出る', fx.a1 === 0 && fx.a2 === 1, `a1=${fx.a1} a2=${fx.a2}`);
 
   // 走っている途中の1枚
   await page.evaluate(() => { game.frozen = true; game.screen = 'title'; game.titleT = 0.3; game.simulate(0.001); });

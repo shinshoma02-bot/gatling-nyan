@@ -480,9 +480,11 @@ function drawShop(ctx, game, w, h) {
   const tall = h >= 640;
   const rowH = tall ? 66 : 50;
   const gap = tall ? 10 : 6;
-  const y0 = tall ? h * 0.2 : 84;
-  text(ctx, `おやつポイント ${game.save.points}`, w / 2, h * 0.12, `${FONT_BODY} 20px ${FONT_STACK}`, '#ffe9a8', 'center');
-  text(ctx, '買った強化は、次のプレイからずっと効きます', w / 2, h * 0.12 + 26, `${FONT_BODY} 12px ${FONT_STACK}`, '#cfd6f0', 'center');
+  // 横長: 上の見出しの下に、5行を詰めて入れる（最後の行まで画面の中に収まる）
+  const y0 = tall ? h * 0.2 : 60;
+  const headY = tall ? h * 0.12 : 8;
+  text(ctx, `おやつポイント ${game.save.points}`, w / 2, headY, `${FONT_BODY} 20px ${FONT_STACK}`, '#ffe9a8', 'center');
+  text(ctx, '強化した能力は次のゲームで有効になります', w / 2, headY + 26, `${FONT_BODY} 12px ${FONT_STACK}`, '#cfd6f0', 'center');
   game.buttons = [];
   PERM_IDS.forEach((id, i) => {
     const y = y0 + i * (rowH + gap);
@@ -498,15 +500,16 @@ function drawShop(ctx, game, w, h) {
     ctx.fill();
     ctx.stroke();
     ctx.restore();
-    const ny = tall ? 24 : 20;
-    text(ctx, C[id].name, x0 + 18, y + ny, `${FONT_HEAD} 17px ${FONT_STACK}`, '#ffffff', 'left');
-    text(ctx, C[id].desc, x0 + 18, y + ny + 20, `${FONT_BODY} 12px ${FONT_STACK}`, '#cfd6f0', 'left');
+    // 横長: 上の段に名前と段階（右側）、下の段に説明。買うボタンより左に収める
+    const ny = tall ? 24 : 7;
+    text(ctx, C[id].name, x0 + 18, y + ny, `${FONT_HEAD} ${tall ? 17 : 15}px ${FONT_STACK}`, '#ffffff', 'left');
+    text(ctx, C[id].desc, x0 + 18, y + (tall ? ny + 20 : 28), `${FONT_BODY} 12px ${FONT_STACK}`, '#cfd6f0', 'left');
     // 段階（5つの四角。買った分が塗られる）
+    const pipsX = tall ? x0 + 18 : x0 + bw - 150 - 14 - (C.maxLevel * 16 - 5);
+    const pipsY = tall ? y + rowH - 14 : y + 13;
     for (let n = 0; n < C.maxLevel; n++) {
       ctx.fillStyle = n < lv ? '#ffd34e' : 'rgba(255,255,255,0.2)';
-      // 縦長は説明の下、横長は名前の右（説明と重ならないように）
-      if (tall) ctx.fillRect(x0 + 18 + n * 16, y + rowH - 14, 11, 7);
-      else ctx.fillRect(x0 + 160 + n * 16, y + 14, 11, 7);
+      ctx.fillRect(pipsX + n * 16, pipsY, 11, 7);
     }
     // 買うボタン（右）。段階が最大か、ポイントが足りないときは押せない
     game.buttons.push({
@@ -723,20 +726,36 @@ function titleLayout(w, h) {
   } else {
     daily = { x: btn.x0, y: btn.y3 + 62, w: btn.bw, h: 48 };
   }
+  // ハイスコア・おやつポイントのチップ（2行）。横長は猫の右側（作業台の上あたり）に縦に並べる。
+  // 縦長は、テロップの下に横に2つ並べる（猫の頭の上）
+  const CH = 40;
+  let chips;
+  if (land) {
+    const cx0 = kvX + K * 0.95;
+    const cw = Math.max(120, Math.min(190, w - cx0 - 12));
+    const cy0 = h * 0.4;
+    chips = [0, 1].map((i) => ({ x: cx0, y: cy0 + i * (CH + 6), w: cw, h: CH }));
+  } else {
+    const gap = 10;
+    const cw = Math.min(260, (w * 0.9 - gap) / 2);
+    const x0 = (w - (cw * 2 + gap)) / 2;
+    const cy0 = telopBottom + 8;
+    chips = [0, 1].map((i) => ({ x: x0 + i * (cw + gap), y: cy0, w: cw, h: CH }));
+  }
+  const chipsBottom = Math.max(...chips.map((c) => c.y + c.h));
   return {
     land,
     telop: { cx: w / 2, cy: telopTop + th / 2, w: tw, h: th },
+    chips,
     kv: { x: kvX, y: kvY, size: K, k: ks },
     catY,                                        // 撃ち出しの絵の上端（画面の y）
     muzzles,
     muzzle: muzzles[CONFIG.title.catShotFrame - 1],   // テロップを打ち出す位置（打ち出しのコマ）
-    subY: telopBottom + 8,
-    hiscoreY: telopBottom + 26,
     btn,
     daily,
     // 解放のヒントとエンドレスの記録（ボタンの下）。横長は猫の足元の下（中央は猫の下に合わせる）
-    hintY: land ? h - 30 : btn.y3 + 66,
-    hintX: land ? kvX + K / 2 : w / 2,
+    hintY: land ? chipsBottom + 14 : btn.y3 + 66,
+    hintX: land ? chips[0].x + chips[0].w / 2 : w / 2,
   };
 }
 
@@ -1158,8 +1177,22 @@ function drawTitle(ctx, game, w, h) {
   // 文字（テロップの下）。登場が収まってから、ふわっと出す（走る猫・飛ぶテロップと重ならないように）
   const textA = easeOut((t - land) / T.textFadeSec);
   ctx.globalAlpha = textA;
-  text(ctx, 'ガトリングを担いだマンチカンの2Dサバイバル', w / 2, L.subY, `${FONT_BODY} 14px ${FONT_STACK}`, '#ddd', 'center');
-  text(ctx, `ハイスコア ${game.hiscore}　おやつポイント ${game.save.points}`, w / 2, L.hiscoreY, `${FONT_BODY} 14px ${FONT_STACK}`, '#fff', 'center');
+  // ハイスコア・おやつポイント: ラベルと数字の2行のチップ（数字は太く大きく）
+  const chipRows = [['ハイスコア', game.hiscore], ['おやつポイント', game.save.points]];
+  L.chips.forEach((c, i) => {
+    ctx.save();
+    ctx.fillStyle = 'rgba(14,16,34,0.78)';
+    ctx.strokeStyle = '#ffd34e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(c.x, c.y, c.w, c.h, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    const [lbl, val] = chipRows[i];
+    text(ctx, lbl, c.x + 12, c.y + (c.h - 14) / 2, `${FONT_BODY} 12px ${FONT_STACK}`, '#ffe9a8', 'left');
+    text(ctx, `${val}`, c.x + c.w - 12, c.y + (c.h - 26) / 2, `${FONT_HEAD} 22px ${FONT_STACK}`, '#ffffff', 'right');
+  });
   // 解放のヒント: 次のステージが、どれをクリアすれば開くか
   const lockedI = STAGE_IDS.findIndex((id) => !game.save.unlocked[id]);
   if (lockedI > 0) {
