@@ -164,7 +164,7 @@ function check(name, ok, detail = '') {
   });
   check('飛翔: 飛んでいる間は同じテロップ（fly）、最後は収まる（final）', pose.seq.join('>') === 'fly>final', pose.seq.join('>'));
   check('飛翔: 飛んでいる間はぼかし、収まる頃は消える', pose.blurStart > 1 && pose.blurEnd === 0, `blur ${pose.blurStart}→${pose.blurEnd}`);
-  check('飛翔: 使う絵は新しいテロップ（v5）', pose.img === 'assets/title-telop-v5.png', pose.img);
+  check('飛翔: 使う絵は新しいテロップ（v6）', pose.img === 'assets/title-telop-v6.png', pose.img);
   check('飛翔: 奥の小さい状態から、行き過ぎて戻る', pose.start < 0.2 && pose.max > 1.02 && Math.abs(pose.end - 1) < 1e-6, `start=${pose.start.toFixed(2)} max=${pose.max.toFixed(3)} end=${pose.end}`);
   check('飛翔: 最後は画面の中央に収まる', Math.abs(pose.x - pose.cx) < 0.5 && Math.abs(pose.y - pose.cy) < 0.5, `x=${pose.x.toFixed(1)} y=${pose.y.toFixed(1)}`);
   // 飛翔中の1枚（描画を止めて、テロップが手前へ飛んでいる時の姿を残す）

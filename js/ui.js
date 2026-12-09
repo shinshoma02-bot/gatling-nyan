@@ -636,14 +636,14 @@ function buttonLayout(w, h, labels, y0) {
 // 登場: 正面の走りで右奥から寄る → 横向きに回る → 急停止 → 銃口から打ち出し → テロップが手前へ飛んで中央に収まる
 const TITLE_IMAGES = {
   cat: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => loadImage(`assets/catfire-${i}.png`)),  // 960×960・左向き（猫の撃ち出し。1〜8=狙い、9〜12=撃ち出し）
-  telop: loadImage('assets/title-telop-v5.png'),  // 1600×640（新しいテロップ。収まった後も、飛翔中も、この1枚）
+  telop: loadImage('assets/title-telop-v6.png'),  // 1674×619（v6。収まった後も、飛翔中も、この1枚）
   flash: [1, 2, 3, 4, 5, 6].map((i) => loadImage(`assets/flash-${i}.png`)),  // 640×640・中心 (320,320)
   smoke: [1, 2, 3, 4].map((i) => loadImage(`assets/smoke-${i}.png`)),        // 480×480・中心 (240,240)
   shell: loadImage('assets/shell-1.png'),         // 160×160・薬莢
   runfront: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => loadImage(`assets/runfront-${i}.png`)),  // 960×960・3/4正面の走り（1→8 の順に、少しずつ大きくなる）
   stop: loadImage('assets/runfront-stop.png'),    // 960×960・急停止のブレーキポーズ（横向き）
 };
-const TITLE_TELOP_RATIO = 640 / 1600;
+const TITLE_TELOP_RATIO = 619 / 1674;   // v6 の絵の高さ÷幅（キャンバスの比。絵の見えている部分はこの箱にほぼ収まる）
 
 // テロップの絵の左右の端を、やわらかく薄くする（絵そのものは変えない）。
 // 絵の左端の爆発と右端のヒゲは、もとの画像の枠で切れている。その切り口を、端へ向けて消すことで目立たなくする。
