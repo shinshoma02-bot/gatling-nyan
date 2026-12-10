@@ -4,7 +4,8 @@ const Ads = {
   ready: false,        // 初期化できたか
   loaded: false,       // 次のリワード広告を読み込めているか
   busy: false,         // 今、広告を読み込み・表示している（二重に出さない）
-  trackingAsked: false,
+  starting: null,      // 起動時の処理（ATT の確認 → AdMob の初期化 → 最初の広告の読み込み）。一度だけ走らせる
+  queued: false,       // 起動時の処理を予約したか
 
   // アプリ版の AdMob プラグイン。Web版や未対応の環境では null
   plugin() {
@@ -18,10 +19,33 @@ const Ads = {
     return this.plugin() !== null && !(save && save.adsRemoved);
   },
 
-  // 起動時に一度だけ、初期化して、最初の広告を読んでおく。失敗しても、ゲームは止めない
-  async init() {
+  // タイトルが出て、アプリが前面に来てから、起動時の処理を予約する（ATT のダイアログは、前面にいる時でないと出ないため）
+  startWhenReady() {
+    if (this.queued) return;
+    this.queued = true;
+    const go = () => setTimeout(() => this.start(), CONFIG.ads.trackingDelayMs);
+    if (document.visibilityState === 'visible') {
+      requestAnimationFrame(go);   // 最初の画面を描いた後
+    } else {
+      const wait = () => {
+        if (document.visibilityState !== 'visible') return;
+        document.removeEventListener('visibilitychange', wait);
+        requestAnimationFrame(go);
+      };
+      document.addEventListener('visibilitychange', wait);
+    }
+  },
+
+  // 起動時に一度だけ走る: ① 追跡の許可（ATT）を聞く → ② 許可・拒否の結果が出てから、AdMob を初期化 → ③ 最初の広告を読んでおく
+  // ATT の結果が出る前には、AdMob の初期化も広告の読み込みもしない。失敗しても、ゲームは止めない
+  start() {
+    if (!this.starting) this.starting = this.runStart();
+    return this.starting;
+  },
+  async runStart() {
     const p = this.plugin();
     if (!p) return;
+    try { await p.requestTrackingAuthorization(); } catch (e) { /* 断られても広告は出せる（非対応の端末も同じ） */ }
     try {
       await p.initialize({ initializeForTesting: CONFIG.ads.testMode });
       this.ready = true;
@@ -53,11 +77,9 @@ const Ads = {
     if (!p || this.busy) return false;
     this.busy = true;
     try {
-      // 追跡の許可は、広告を出す時に一度だけ聞く（iOS の決まり）。決まっていれば、すぐ返る
-      if (!this.trackingAsked) {
-        this.trackingAsked = true;
-        try { await p.requestTrackingAuthorization(); } catch (e) { /* 断られても広告は出せる */ }
-      }
+      // 起動時の処理（ATT の確認と初期化）が終わるまで待つ。ATT の前には広告を出さない
+      if (!this.starting) this.start();
+      await this.starting;
       if (!this.loaded) await this.prepare();
       if (!this.loaded) return false;
       const reward = await p.showRewardVideoAd();

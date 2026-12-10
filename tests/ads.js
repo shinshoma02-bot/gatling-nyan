@@ -14,14 +14,14 @@ function check(name, ok, detail = '') {
 // アプリ版の偽物（AdMob プラグイン）。呼ばれた回数を window.__ad に残す
 function nativeStub() {
   return `
-    window.__ad = { prepared: 0, shown: 0, track: 0, rewardFail: false };
+    window.__ad = { prepared: 0, shown: 0, track: 0, rewardFail: false, order: [] };
     window.Capacitor = {
       isNativePlatform: () => true,
       Plugins: {
         Browser: { open: () => {} },
         GameCenter: { signIn: async () => ({ signedIn: false }) },
         AdMob: {
-          initialize: async () => {},
+          initialize: async () => { __ad.order.push('init'); },
           prepareRewardVideoAd: async () => { __ad.prepared++; return { adUnitId: 'test' }; },
           showRewardVideoAd: async () => {
             __ad.shown++;
@@ -29,11 +29,16 @@ function nativeStub() {
             if (__ad.rewardFail) throw new Error('closed early');
             return { type: 'coins', amount: 1 };
           },
-          requestTrackingAuthorization: async () => { __ad.track++; },
+          requestTrackingAuthorization: async () => { __ad.track++; __ad.order.push('track'); },
         },
       },
     };
   `;
+}
+
+// 起動時の処理（ATT → 初期化 → 最初の広告）が終わるまで待つ（タイトルが出てから少し後に始まるため）
+async function readyAds(page) {
+  await page.waitForFunction(() => __ad.prepared >= 1, null, { timeout: 8000 }).catch(() => {});
 }
 
 async function open(browser, init) {
@@ -99,9 +104,13 @@ async function watchToPick(page) {
   // ---- 2. アプリ版: 報酬の選択 → A（おやつ2倍）。二重に押しても1回だけ。保存される ----
   {
     const { page, errors } = await open(browser, nativeStub());
-    await page.waitForTimeout(100);
-    const init = await page.evaluate(() => ({ prepared: __ad.prepared, track: __ad.track }));
-    check('アプリ版: 起動時に広告を初期化して、最初の広告を読む', init.prepared >= 1, JSON.stringify(init));
+    // 起動直後は、まだ何もしない（タイトルが出てから少し待つ）
+    await page.waitForTimeout(300);
+    const early = await page.evaluate(() => ({ track: __ad.track, prepared: __ad.prepared }));
+    check('アプリ版: 起動直後は、ATT も広告の読み込みもまだしない', early.track === 0 && early.prepared === 0, JSON.stringify(early));
+    await page.waitForFunction(() => __ad.prepared >= 1, null, { timeout: 5000 }).catch(() => {});
+    const init = await page.evaluate(() => ({ prepared: __ad.prepared, track: __ad.track, order: __ad.order.join('>') }));
+    check('アプリ版: ATT を聞いてから、AdMob を初期化して、最初の広告を読む（ATT → init の順）', init.prepared >= 1 && init.track === 1 && init.order === 'track>init', JSON.stringify(init));
     await endResult(page);
     // 項目1: ボタンに、今のランの数字が出る
     const r0 = await page.evaluate(() => ({ earned: game.earned, label: (game.buttons.find((b) => b.action === 'adDouble') || {}).label || null, points: game.save.points }));
@@ -138,7 +147,7 @@ async function watchToPick(page) {
   // ---- 3. アプリ版: 広告が途中で閉じられたら、増えない（ボタンは残る・選択も出ない） ----
   {
     const { page, errors } = await open(browser, nativeStub());
-    await page.waitForTimeout(100);
+    await readyAds(page);
     await page.evaluate(() => { __ad.rewardFail = true; });
     await endResult(page);
     await page.evaluate(() => doAction('adDouble'));
@@ -153,7 +162,7 @@ async function watchToPick(page) {
   // ---- 4. アプリ版・広告を消した（買った）: 広告のボタンは出ない ----
   {
     const { page, errors } = await open(browser, nativeStub());
-    await page.waitForTimeout(100);
+    await readyAds(page);
     await page.evaluate(() => { game.save.adsRemoved = true; writeSave(); });
     await endResult(page);
     const rm = await page.evaluate(() => ({ btn: game.buttons.some((b) => b.action === 'adDouble'), avail: Ads.available(game.save) }));
@@ -167,7 +176,7 @@ async function watchToPick(page) {
   // ---- 2b. あと少し（項目2）: 次の永続強化までの不足と、広告で届く時の文 ----
   {
     const { page, errors } = await open(browser, nativeStub());
-    await page.waitForTimeout(100);
+    await readyAds(page);
     const g = await page.evaluate(() => {
       const s = JSON.parse(JSON.stringify(game.save));
       s.points = 0;
@@ -189,7 +198,7 @@ async function watchToPick(page) {
   // ---- 5. 項目3: B（次のランをちゅーる1本つき）。次のランの開始で1本持っている ----
   {
     const { page, errors } = await open(browser, nativeStub());
-    await page.waitForTimeout(100);
+    await readyAds(page);
     await endResult(page);
     await watchToPick(page);
     await page.evaluate(() => doAction('pickChuru'));
@@ -205,7 +214,7 @@ async function watchToPick(page) {
   // ---- 6. 項目4: ルーレット（C）。回す前は付かない・回した後に1回だけ付く ----
   {
     const { page, errors } = await open(browser, nativeStub());
-    await page.waitForTimeout(100);
+    await readyAds(page);
     const w = await page.evaluate(() => {
       const it = CONFIG.ads.roulette.items;
       const pick = (r) => pickWeighted(it, () => r).id;
@@ -232,7 +241,7 @@ async function watchToPick(page) {
   // ---- 7. 項目5: 復活（1ランに1回・体力半分・3秒無敵）。飛ばしたら結果へ ----
   {
     const { page, errors } = await open(browser, nativeStub());
-    await page.waitForTimeout(100);
+    await readyAds(page);
     const INVUL = await page.evaluate(() => CONFIG.ads.revive.invulSec);
     await page.evaluate(() => { game.start(); game.enemies.timer = 1e9; afterDown(); });
     await page.waitForTimeout(80);   // 描画で、復活の画面のボタンが置かれる
@@ -269,7 +278,7 @@ async function watchToPick(page) {
   // ---- 8. 項目5 補足: ちゅーるを持っていたら、体力25%で1つ使われる（40%回復） ----
   {
     const { page, errors } = await open(browser, nativeStub());
-    await page.waitForTimeout(100);
+    await readyAds(page);
     const c = await page.evaluate(() => {
       game.save.carry.churu = 1;
       game.start();

@@ -210,7 +210,7 @@ game.save = loadSave();
 input.setMode(game.save.control);   // 保存してある操作方法で始まる
 applySettings();                     // 保存してある音量・ボタンの大きさ
 GameCenter.init();                   // アプリ版のみ: Game Center へ静かにサインイン（Web版は何もしない）
-Ads.init();                          // アプリ版のみ: 広告を初期化（Web版は何もしない）
+Ads.startWhenReady();                // アプリ版のみ: タイトルが出て前面に来たら、ATT の確認 → 広告の初期化（Web版は何もしない）
 game.stageId = game.save.selected;
 game.hiscore = game.save.hi[game.stageId];
 stage.setStage(game.stageId);
