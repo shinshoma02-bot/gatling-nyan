@@ -48,7 +48,7 @@ const game = {
   churuCarried: 0,       // 次のランから持ち越したちゅーる（今のランで、まだ使っていない分）
   runId: 0,              // ラン（1回のプレイ）の番号。広告の途中でランが変わっても、別のランに付けない
   guide: { cat: 'enemy', scroll: 0, max: 0, drag: null },   // ガイドの画面（カテゴリ・スクロール）
-  runControl: 'twin',    // 今のプレイの操作方法（プレイ中は変えない。次のプレイから効く）
+  runControl: 'twin',    // 今のプレイの操作方法（ポーズ中に変えたら、その場で今のランにも反映する。setControl で更新）
   buttons: [],       // 画面のボタン（画面座標の矩形）
   get over() { return this.screen === 'over'; },
 
@@ -674,17 +674,14 @@ function doAction(action) {
 }
 
 // 操作方法を変えて、保存する（次のプレイからも、この方法で始まる）
+// プレイ中（ポーズ中・ポーズの設定を含む）でも、その場で今のランに反映する（再開したら新しい方式で動く）
 function setControl(mode) {
   if (!CONFIG.control.modes.includes(mode)) return;
   game.save.control = mode;
-  // プレイ中（ポーズ中を含む）は、今のランの操作方法を変えない。次のプレイから効く（newRun で反映）
-  if (!inRunNow()) input.setMode(mode);
+  input.setMode(mode);             // 入力の方式（発射ボタンの表示・右スティックの有無）。押している指は離した扱い
+  input.stickL = null;             // 左スティックも、pauseRun と同じく離した扱い
+  game.runControl = mode;          // 射撃・ねらいの判定が読む方式（次のプレイでも、この方式で始まる）
   writeSave();
-}
-
-// プレイの途中（ポーズ・ポーズの設定）か
-function inRunNow() {
-  return game.screen === 'pause' || (game.screen === 'settings' && game.settingsFrom === 'pause');
 }
 
 // 音量と、ボタンの大きさを、実際の出力へ反映する
