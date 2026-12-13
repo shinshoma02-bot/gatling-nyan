@@ -112,7 +112,7 @@ function check(name, ok, detail = '') {
   await clickAction('ctrl:full');
   await page.waitForTimeout(80);
   const mid = await page.evaluate(() => ({ save: game.save.control, inputMode: input.mode, run: game.runControl }));
-  check('ポーズ中に方式を変えても、今のランは今の方式のまま', mid.inputMode === 'twin' && mid.run === 'twin' && mid.save === 'full', JSON.stringify(mid));
+  check('ポーズ中に方式を変えると、今のランにもその場で反映される（R21）', mid.inputMode === 'full' && mid.run === 'full' && mid.save === 'full', JSON.stringify(mid));
   await clickAction('settingsBack');
   await page.waitForTimeout(80);
   await clickAction('settingsBack');
@@ -120,7 +120,7 @@ function check(name, ok, detail = '') {
   check('設定からもどると、ポーズの画面へ戻る', (await page.evaluate(() => game.screen)) === 'pause');
   await clickAction('resume');
   await page.waitForTimeout(80);
-  check('このランは、ツインのまま続く（再開後も）', (await page.evaluate(() => input.mode === 'twin' && game.runControl === 'twin')));
+  check('再開後も、変えた方式（完全自動）で続く', (await page.evaluate(() => input.mode === 'full' && game.runControl === 'full')));
   // 次のプレイから効く
   await page.evaluate(() => { game.screen = 'title'; });
   await startRun(null);
