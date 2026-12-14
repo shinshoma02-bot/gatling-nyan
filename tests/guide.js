@@ -49,16 +49,16 @@ function check(name, ok, detail = '') {
     E: CONFIG.enemies, U: CONFIG.upgrades, P: CONFIG.perm, S: CONFIG.sub, C: CONFIG.crow,
   }));
   const en = cats.E;
-  const enemyNames = [en.rat.name, en.fast.name, en.large.name, en.captain.name, cats.C.name, en.boss.name];
-  check('敵: ネズミ・早ネズミ・大ネズミ・大ネズミ隊長・カラス・ボス（6種）が全部ある',
-    enemyNames.every((n) => cats.enemy.includes(n)) && cats.enemy.length === 6, cats.enemy.join(','));
+  const enemyNames = [en.rat.name, en.fast.name, en.large.name, en.tanuki.name, en.captain.name, cats.C.name, en.boss.name];
+  check('敵: ネズミ・早ネズミ・大ネズミ・タヌキ・大ネズミ隊長・カラス・ボス（7種）が全部ある',
+    enemyNames.every((n) => cats.enemy.includes(n)) && cats.enemy.length === 7, cats.enemy.join(','));
   check('アイテム: おやつ（小魚）・大きめ・豪華・ボスの落とし物・ちゅーる（5種）',
     cats.snack.length === 5 && cats.snack.includes('ちゅーる') && cats.snack.some((n) => n.includes('小魚')), cats.snack.join(','));
   const upNames = [cats.U.rate.name, cats.U.cool.name, cats.U.size.name, cats.U.boots.name, cats.U.magnet.name, cats.U.churu.name,
     cats.U.static.name, cats.U.giant.name, cats.U.long.name, cats.S.matatabi.name, cats.S.tabi.name, cats.S.laser.name, cats.S.nekojarashi.name];
   check('強化: レベルアップの強化・毛玉の派生・サブ武器（4種）が全部ある',
     upNames.every((n) => cats.upgrade.includes(n)) && cats.upgrade.length === 13, cats.upgrade.length + '件');
-  const permNames = Object.keys(cats.P).filter((k) => k !== 'maxLevel').map((k) => cats.P[k].name);
+  const permNames = Object.keys(cats.P).filter((k) => cats.P[k] && cats.P[k].name).map((k) => cats.P[k].name);
   check('永続強化: 5種が全部ある', permNames.length === 5 && permNames.every((n) => cats.perm.includes(n)), cats.perm.join(','));
 
   // 3. 数字は CONFIG と一致する（説明文に入っている）

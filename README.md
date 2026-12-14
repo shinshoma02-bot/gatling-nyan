@@ -19,6 +19,7 @@ node tests/m4.js      # M4: 敵の数値・大ネズミ隊長・ボス・10分�
 node tests/m5.js      # M5: 画面の切り替え・スコア・ハイスコア・LINE導線
 node tests/sprite.js  # 絵: 画像・状態の切り替え・反転・銃口
 node tests/controls.js # 操作: 移動と射撃の分離（PC・スマホ）
+node tests/v11.js     # v1.1: 強化Lv10・ちゅーる持ち越し・タヌキ・雨の公園・古いセーブの読み込み
 ```
 
 設計は [docs/plan.md](docs/plan.md) を参照。

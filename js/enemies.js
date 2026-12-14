@@ -79,9 +79,9 @@ class Rat {
     ctx.fill();
     ctx.restore();
     // 絵（静止画1枚。左向きが元の絵。猫が右にいる時は反転して、進む向きに合わせる）
-    const key = { rat: 'normal', fast: 'fast', large: 'big', captain: 'captain' }[this.kind] || 'normal';
+    const key = ratArtKey(this.kind);
     const flip = player.x > this.x;
-    const filter = this.flash > 0 ? ART_FLASH : null;
+    const filter = this.flash > 0 ? ART_FLASH : (CONFIG.enemies[this.kind].tint || null);
     // 歩行コマ（4コマ）があればそれを使う。まだ読めていない時は静止画で代える
     const frames = ART.mouseWalk[key];
     const walkImg = frames ? frames[Math.floor(this.walkT * CONFIG.enemies[this.kind].walkFps) % frames.length] : null;
@@ -98,6 +98,12 @@ class Rat {
     if (this.dazeT > 0) drawDaze(ctx, this.x, this.y - this.radius * 2.4, this.dazeT);
   }
 
+}
+
+// ネズミ系の敵の絵のキー（ART.mouse / ART.mouseWalk / ART_ANCHORS.mouse）。CONFIG.enemies[kind].art で決まる
+function ratArtKey(kind) {
+  const c = CONFIG.enemies[kind];
+  return (c && c.art) || 'normal';
 }
 
 // うっとり（止まっている敵の上で、星が回る）
@@ -491,11 +497,24 @@ class Boss {
 }
 
 // 敵の出現と管理
+// 今のステージの出現の設定: CONFIG.spawn を土台に、ステージの spawn で置き換えた分だけ変える
+function spawnCfg() {
+  const st = typeof game !== 'undefined' && game && game.stageId ? CONFIG.stages.find((x) => x.id === game.stageId) : null;
+  return st && st.spawn ? { ...CONFIG.spawn, ...st.spawn } : CONFIG.spawn;
+}
+
+// 今のステージの敵の体力の倍率（書いていなければ 1）
+function stageHpMul() {
+  const st = typeof game !== 'undefined' && game && game.stageId ? CONFIG.stages.find((x) => x.id === game.stageId) : null;
+  return (st && st.hpMul) || 1;
+}
+
 class EnemyManager {
   constructor() {
     this.list = [];
     this.timer = 0.5;       // 次に出現するまでの秒数
     this.kills = 0;
+    this.bonusScore = 0;    // 特別なスコアの敵（タヌキなど）で、ふつうの撃破点（score.kill）より多くもらえた分
     this.captainDone = [];  // 出した隊長の時刻（同じ時刻に2回出さないため）
     this.bossSpawned = false;
     this.crowTimer = null;  // カラスの次の出現まで（3分になってから動き出す）
@@ -505,14 +524,14 @@ class EnemyManager {
 
   // 時刻 t での出現間隔（だんだん短くなる）
   spawnInterval(t) {
-    const s = CONFIG.spawn;
+    const s = spawnCfg();
     const k = Math.min(t / s.rampSec, 1);
     return s.startInterval + (s.minInterval - s.startInterval) * k;
   }
 
   // 時刻 t での出現の種類を、重みで1つ選ぶ
   pickKind(t) {
-    const table = CONFIG.spawn.table;
+    const table = spawnCfg().table;
     let w = table[0].weights;
     for (const row of table) if (t >= row.from) w = row.weights;
     let sum = 0;
@@ -538,12 +557,18 @@ class EnemyManager {
   }
 
   spawn(kind, player, stage, t) {
-    const s = CONFIG.spawn;
+    const s = spawnCfg();
     const p = kind === 'boss'
       ? this.placeNear(player, stage, 500, 600, CONFIG.enemies.boss.radius)
       : this.placeNear(player, stage, s.minDist, s.maxDist, kind === 'crow' ? CONFIG.crow.radius : CONFIG.enemies[kind].radius);
     if (!p) return;
     const e = kind === 'boss' ? new Boss(p.x, p.y) : kind === 'crow' ? new Crow(p.x, p.y) : new Rat(p.x, p.y, kind);
+    // ステージの難しさ（体力の倍率）。ボスにも掛かる。今までのステージは 1 なので変わらない
+    const sm = stageHpMul();
+    if (sm !== 1) {
+      e.hp *= sm;
+      e.maxHp *= sm;
+    }
     // エンドレスでは、雑魚の体力が少しずつ上がる（素の数値は変えない。ボスは対象外）
     if (kind !== 'boss' && game.endless) {
       const m = endlessHpMul();
@@ -556,7 +581,7 @@ class EnemyManager {
 
   update(dt, player, stage, game) {
     const t = game.time;
-    const s = CONFIG.spawn;
+    const s = spawnCfg();
 
     // 通常の出現（時間で種類と間隔が変わる）。ステージ・イベントの倍率で速く減る
     this.timer -= dt * (game.spawnRate || 1);
@@ -626,6 +651,8 @@ class EnemyManager {
       if (!e.dead) { alive.push(e); continue; }
       if (e.escaped) continue;   // 飛び去った敵は、倒していない（数えない・おやつも落とさない）
       this.kills += 1;
+      const ec = CONFIG.enemies[e.kind];
+      if (ec && ec.score) this.bonusScore += ec.score - CONFIG.score.kill;
       game.dropSnack(e);
       this.dying.push({ x: e.x, y: e.y, kind: e.kind, radius: e.radius, flip: player.x > e.x, t: 0 });
       Feedback.pop(e.x, e.y, e.radius);
@@ -665,14 +692,17 @@ class EnemyManager {
     const G = CONFIG.feedback.medium;
     const p = d.t / G.popSec;                          // 0〜1
     const grow = 1 + (G.popScale - 1) * easeOut(p);    // 膨らむ
-    const img = d.kind === 'boss' ? ART.boss : ART.mouse[{ rat: 'normal', fast: 'fast', large: 'big', captain: 'captain' }[d.kind]];
-    const anchor = d.kind === 'boss' ? ART_ANCHORS.boss : ART_ANCHORS.mouse[{ rat: 'normal', fast: 'fast', large: 'big', captain: 'captain' }[d.kind]];
+    // ネズミ系は CONFIG.enemies[kind].art の絵。カラスなど art の無い敵は、今までどおり丸で描く
+    const ec = CONFIG.enemies[d.kind];
+    const artKey = ec && ec.art;
+    const img = d.kind === 'boss' ? ART.boss : ART.mouse[artKey];
+    const anchor = d.kind === 'boss' ? ART_ANCHORS.boss : ART_ANCHORS.mouse[artKey];
     const size = d.kind === 'boss' ? d.radius * 2.3 : d.radius * 3.2;
     ctx.save();
     ctx.globalAlpha = 1 - p;
     ctx.translate(d.x, d.y);
     ctx.scale(grow, grow);
-    if (!drawArt(ctx, img, 0, 0, size, anchor, { flip: d.flip && d.kind !== 'boss' })) {
+    if (!drawArt(ctx, img, 0, 0, size, anchor, { flip: d.flip && d.kind !== 'boss', filter: (ec && ec.tint) || null })) {
       ctx.fillStyle = '#9a8f9e';
       ctx.beginPath();
       ctx.arc(0, 0, d.radius, 0, Math.PI * 2);

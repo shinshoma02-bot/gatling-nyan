@@ -118,7 +118,7 @@ const game = {
   // スコア: 撃破・経験値・ボス・クリアで決まる（仮の計算式）
   score() {
     const S = CONFIG.score;
-    let s = this.enemies.kills * S.kill + Math.floor(this.totalXp) * S.xp;
+    let s = this.enemies.kills * S.kill + (this.enemies.bonusScore || 0) + Math.floor(this.totalXp) * S.xp;
     if (this.bossDown) s += S.boss;
     if (this.screen === 'clear' || this.clearedOnce) s += S.clear;
     return s;
@@ -197,6 +197,18 @@ function stageCfg(id) {
   return CONFIG.stages.find((s) => s.id === id);
 }
 
+// 今のステージの制限時間（秒）。ステージに timeLimit が無ければ、今までどおり CONFIG.timeLimit（10分）
+function stageTimeLimit() {
+  const st = stageCfg(game.stageId);
+  return (st && st.timeLimit) || CONFIG.timeLimit;
+}
+
+// 今のステージの目標スコア（無ければ null）
+function stageTargetScore() {
+  const st = stageCfg(game.stageId);
+  return (st && st.targetScore) || null;
+}
+
 // ステージを選ぶ（タイトルで）。ハイスコアは、そのステージのものに切り替える
 function selectStage(id) {
   game.stageId = id;
@@ -216,7 +228,9 @@ game.hiscore = game.save.hi[game.stageId];
 stage.setStage(game.stageId);
 
 // 1回分のプレイの状態を作り直す
-function newRun() {
+// takeCarry: 持ち越し（ちゅーる・最初の経験値）を、このランで使うか。起動直後の下準備（タイトルの裏）では使わない
+//            （使うと、アプリを開き直しただけで、持ち越しのちゅーるが消えてしまうため）
+function newRun(takeCarry = true) {
   game.runId += 1;
   game.doubled = false;
   game.doubling = false;
@@ -239,7 +253,12 @@ function newRun() {
   game.time = 0;
   game.dying = null;      // やられアニメの経過時間（null = 倒れていない）
   game.level = 1;
-  game.xp = takeCarryAtStart();   // 次のランへ持ち越した経験値（最初のレベルアップが早くなる。点数には数えない）
+  if (takeCarry) {
+    game.xp = takeCarryAtStart();   // 次のランへ持ち越した経験値（最初のレベルアップが早くなる。点数には数えない）
+  } else {
+    game.xp = 0;
+    game.churuCarried = 0;
+  }
   game.totalXp = 0;
   game.pendingLevels = 0;
   game.levelUp = null;
@@ -254,6 +273,7 @@ function newRun() {
   game.endlessRun = false;
   game.endlessT = 0;
   game.clearedOnce = false;
+  game.missedTarget = false;   // 目標スコアに届かずに時間切れで終わったか（結果の文に使う）
   game.earned = 0;
   game.pointsCounted = 0;
   game.lastHp = game.player.hp;
@@ -265,7 +285,7 @@ function newRun() {
   stage.setStage(game.stageId);
   Feedback.reset();
 }
-newRun();
+newRun(false);   // 起動直後の下準備。持ち越しは、はじめるを押した時のランで使う
 game.screen = 'title';
 Bgm.setMode('title');   // 最初はタイトル曲（ブラウザは最初のタップまで音を出せないので、タップしてから鳴る）
 
@@ -411,9 +431,20 @@ function update(dt) {
   }
   // ボス撃破の後は、スロー（0.4秒）の間だけ待ってからクリア画面へ（破裂とスローが見えるように）
   if (game.bossDown) game.bossDownT += dt;
-  // エンドレス中は、ボス撃破・10分では終わらない（体力0で終わる）
-  if (!game.endless && ((game.bossDown && game.bossDownT >= CONFIG.feedback.large.slowSec) || game.time >= CONFIG.timeLimit)) {
+  // エンドレス中は、ボス撃破・制限時間では終わらない（体力0で終わる）
+  if (!game.endless && game.bossDown && game.bossDownT >= CONFIG.feedback.large.slowSec) {
     endRun('clear');
+    return;
+  }
+  if (!game.endless && game.time >= stageTimeLimit()) {
+    // 目標スコアのあるステージ（雨の公園）: 時間切れの時に届いていなければゲームオーバー
+    const target = stageTargetScore();
+    if (target !== null && game.score() < target) {
+      game.missedTarget = true;
+      endRun('over');
+    } else {
+      endRun('clear');
+    }
     return;
   }
   if (game.pendingLevels > 0) {
@@ -655,6 +686,7 @@ function doAction(action) {
   else if (action === 'reviveSkip') { if (game.screen === 'revive') endRun('over'); }
   else if (action === 'dailyAd') watchDaily();
   else if (action.startsWith('buy:')) buyPerm(action.slice(4));
+  else if (action === 'carry:churu') buyCarryChuru();
   // 初期化は、押した直後には実行しない（確認を挟む）
   else if (action === 'permReset') game.permConfirm = true;
   else if (action === 'permResetNo') game.permConfirm = false;

@@ -75,6 +75,9 @@ const STAGE_LAYOUTS = {
   },
 };
 
+// 雨の公園（v1.1）: 絵（stage-park-rain.png）は夜の公園と同じ配置。重ねて測ったズレは各障害物で0〜3px（1920×1080の座標）なので、判定は夜の公園と共有する
+STAGE_LAYOUTS.rainpark = { obstacles: STAGE_LAYOUTS.park.obstacles };
+
 class Stage {
   constructor() {
     const { w, h, wall } = CONFIG.room;

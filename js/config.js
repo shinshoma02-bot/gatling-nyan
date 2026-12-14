@@ -194,6 +194,7 @@ const CONFIG = {
   enemies: {
     rat: {
       name: 'ネズミ', hp: 20, speed: 90, radius: 14,
+      art: 'normal',               // 絵（js/art.js の ART.mouse のキー）
       walkFps: 8,                  // 歩行コマ送り（毎秒）。見た目だけの設定
       knockPx: 3,                  // 毛玉が当たった時のノックバック（1コマあたりの押し幅・px）
       knockDecay: 0.75,            // ノックバックの減衰（1コマごとにこの割合で残る）
@@ -201,6 +202,7 @@ const CONFIG = {
     },
     fast: {
       name: '早ネズミ', hp: 10, speed: 90 * 1.5, radius: 12,   // 速さ: ネズミの1.5倍
+      art: 'fast',
       walkFps: 13,                 // 走りのコマ送り（速いほど速く回す）。見た目だけの設定
       knockPx: 3,                  // ノックバック（ネズミと同じ。大ネズミ・隊長・ボスには無い）
       knockDecay: 0.75,
@@ -208,13 +210,25 @@ const CONFIG = {
     },
     large: {
       name: '大ネズミ', hp: 100, speed: 90 * 0.6, radius: 24,  // 速さ: ネズミの0.6倍
+      art: 'big',
       walkFps: 5,                  // 歩行コマ送り（大きくて重いのでゆっくり）。見た目だけの設定
       contactDamage: 14, contactCooldown: 0.6,
     },
     captain: {
       name: '大ネズミ隊長', hp: 300, speed: 72, radius: 30,    // 速さは仮（ネズミの0.8倍）
+      art: 'captain',
       walkFps: 5,                  // 歩行コマ送り（毎秒）。大きくて重いのでゆっくり（大ネズミと同じ）。見た目だけの設定
       contactDamage: 18, contactCooldown: 0.6,
+    },
+    // v1.1: タヌキ（強い敵）。速くて硬く、倒すとスコアが大きい。出るのはステージの出現表に入っている所だけ（今は雨の公園）
+    // 体力はネズミの5倍・速さはネズミの1.8倍（猫の歩く速さより速い）。ノックバックなし
+    // 絵は assets/tanuki.png（静止画1枚）。歩行コマが無いので、ART.mouseWalk に無い＝静止画のまま描かれる
+    tanuki: {
+      name: 'タヌキ', hp: 20 * 5, speed: 90 * 1.8, radius: 18,
+      art: 'tanuki',
+      walkFps: 14,                 // 歩行コマを足した時のコマ送り（毎秒）。今は使われない
+      contactDamage: 12, contactCooldown: 0.5,
+      score: 400,                  // 倒したときのスコア（ふつうの敵は score.kill の 10）
     },
     boss: {
       name: 'ロボット掃除機', hp: 600, radius: 40,
@@ -275,7 +289,7 @@ const CONFIG = {
     boss:  { xp: 100, size: 80, glow: 1,    color: '#ffffff' },     // ボスの落とし物（従来どおり 100）
   },
   // 倒した敵が落とすおやつの段階
-  dropTier: { rat: 'fish', fast: 'fish', large: 'big', captain: 'feast', boss: 'boss', crow: 'big' },
+  dropTier: { rat: 'fish', fast: 'fish', large: 'big', captain: 'feast', boss: 'boss', crow: 'big', tanuki: 'big' },
   // ちゅーる（大ネズミ隊長がたまに落とす。拾うと体力が回復）
   churu: {
     chance: 0.3,           // 隊長を倒したとき、落とす確率（仮）
@@ -287,13 +301,23 @@ const CONFIG = {
   points: { perXp: 1 },
 
   // 永続強化（おやつポイントで買う。買った分は次のプレイからずっと効く。素の数値は変えない）
+  // v1.1: 上限を Lv10 へ。Lv1〜5 の値段・効果は今までどおり（返金額も変わらない）。
+  //       Lv6〜10 は「値段の伸び」を緩やかにし（Lv5の値段から ×tier2.growth ずつ）、1段の効果は tier2.perMul 倍（半分）にする
   perm: {
-    maxLevel: 5,
+    maxLevel: 10,
+    tier2: { from: 5, growth: 1.25, perMul: 0.5 },   // from: ここまでが今までの段階（Lv6から2段目の伸び）
     boots:  { name: '肉球ブーツ', desc: '移動が速くなる', per: 0.04, base: 60, growth: 1.8 },          // 1段階で移動速度 +4%
     cool:   { name: '冷却性能', desc: 'オーバーヒートの回復が速くなる', per: 0.06, base: 60, growth: 1.8 }, // 冷却時間 −6%
     bullet: { name: '強い毛玉', desc: '毛玉の威力が上がる', per: 0.05, base: 80, growth: 1.8 },        // 威力 +5%
     magnet: { name: 'おやつ磁石', desc: 'おやつを引き寄せる範囲が広がる', per: 6, base: 50, growth: 1.7 }, // 範囲 +6
     hp:     { name: '体力アップ', desc: '最大体力が増える', per: 5, base: 70, growth: 1.8 },          // 最大体力 +5
+  },
+
+  // v1.1: おやつポイントで買える「次のプレイへの持ち越し」（強化画面の一番下の行）
+  // ちゅーる: 広告の報酬（B・ルーレット）と同じ save.carry.churu を1本増やす。使い方も同じ（体力が減ったら1回だけ自動で回復・1プレイ1本）
+  // max は「持っていられる本数」の上限（ポイントで買えるのはここまで。広告の報酬は今までどおり上限なし）
+  carryShop: {
+    churu: { name: 'ちゅーる持ち越し', desc: '次のプレイで、ピンチの時に1回回復', price: 500, max: 3 },
   },
 
   // エンドレス（クリア後も続けられる）。rampSec ごとに、敵の出現が増え、体力が上がる（仮）
@@ -379,12 +403,34 @@ const CONFIG = {
   // bg: 'art' = リビングの絵 / { image, color } = 絵（読めないときは color で塗る）
   // 家具・花壇・木などの判定は js/stage.js の STAGE_LAYOUTS にある
   // spawnMul: 敵の出現の多さ（間隔を割る倍率）。敵の数値（体力・速さ・ダメージ）は変えない
+  // v1.1 で足した、ステージごとの上書き（書かなければ今までどおり。リビング・庭・夜の公園は何も変わらない）:
+  //   spawn: { table, startInterval, minInterval, rampSec, captainAt, bossAt, maxAlive … } … CONFIG.spawn の項目を、このステージだけ置き換える（敵の顔ぶれ・出現の間隔・隊長とボスの時刻）
+  //   hpMul: 敵の体力の倍率（難しさ。ボスにも掛かる）
+  //   timeLimit: このステージの制限時間（秒）。書かなければ CONFIG.timeLimit（10分）
+  //   targetScore: 目標スコア。制限時間になった時、これに届いていればクリア、届いていなければゲームオーバー（ボスを倒せば、届かなくてもクリア）
+  //   rain: 雨の演出（drops = 雨粒の数、speed = 落ちる速さ px/秒、color）
   // dark / light: 夜の公園の暗い視界（dark は暗さ 0〜1、light は猫の周りの明るい円の半径（px））
   stages: [
     { id: 'living', name: 'リビング', bg: 'art', spawnMul: 1 },
     { id: 'garden', name: '庭', bg: { image: 'assets/stage-garden.png', color: '#3c6e3f' }, spawnMul: 1.6 },
     { id: 'park', name: '夜の公園', bg: { image: 'assets/stage-park-night.png', color: '#1b2446' }, spawnMul: 1,
       dark: 0.82, light: { inner: 150, outer: 340 } },
+    // v1.1: ステージ4「雨の公園」。夜の公園をクリアすると開く。90秒の短期決戦で、タヌキが出る
+    // 背景は雨の公園の絵（assets/stage-park-rain.png）。配置は夜の公園と同じなので、障害物の判定は夜の公園と共有。雨と暗さはコードでも重ねて描く
+    { id: 'rainpark', name: '雨の公園', bg: { image: 'assets/stage-park-rain.png', color: '#1d2a3a' }, spawnMul: 1,
+      dark: 0.55, light: { inner: 190, outer: 420 },
+      rain: { drops: 260, speed: 900, color: 'rgba(170,200,255,0.35)' },
+      hpMul: 2.2,                 // 難しさ ×2.2（敵の体力）
+      timeLimit: 90,              // 90秒
+      targetScore: 1500,          // 目標スコア
+      spawn: {
+        startInterval: 0.7,       // 出現の間隔は 0.7秒のまま（だんだん短くはならない）
+        minInterval: 0.7,
+        // 顔ぶれ: タヌキが 10%（重みの合計 1 のうち 0.1）
+        table: [{ from: 0, weights: { rat: 0.55, fast: 0.25, large: 0.1, tanuki: 0.1 } }],
+        captainAt: [],            // 隊長は出ない
+        bossAt: 60,               // ボスは 1:00 に出る（残り30秒）
+      } },
   ],
 
   // ランダムイベント（プレイ中に、一定間隔でどれか1つ。ボスがいる間は始めない）
