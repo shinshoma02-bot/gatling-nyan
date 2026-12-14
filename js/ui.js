@@ -480,7 +480,7 @@ function mmssOf(sec) {
   return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 }
 
-// 強化画面: おやつポイントで、永続強化を買う（段階は5まで。買った分は次のプレイから効く）
+// 強化画面: おやつポイントで、永続強化を買う（段階は maxLevel まで。買った分は次のプレイから効く）
 function drawShop(ctx, game, w, h) {
   drawTitleBackground(ctx, w, h);
   const C = CONFIG.perm;
@@ -514,12 +514,16 @@ function drawShop(ctx, game, w, h) {
     const ny = tall ? 24 : 7;
     text(ctx, C[id].name, x0 + 18, y + ny, `${FONT_HEAD} ${tall ? 17 : 15}px ${FONT_STACK}`, '#ffffff', 'left');
     text(ctx, C[id].desc, x0 + 18, y + (tall ? ny + 20 : 28), `${FONT_BODY} 12px ${FONT_STACK}`, '#cfd6f0', 'left');
-    // 段階（5つの四角。買った分が塗られる）
-    const pipsX = tall ? x0 + 18 : x0 + bw - 150 - 14 - (C.maxLevel * 16 - 5);
+    // 段階（maxLevel 個の四角。買った分が塗られる）。Lv6 からの2段目は、色を変えて少し離す
+    const T2 = C.tier2.from;
+    const pipStep = 13;
+    const pipsW = C.maxLevel * pipStep - 4 + 6;
+    const pipsX = tall ? x0 + 18 : x0 + bw - 150 - 14 - pipsW;
     const pipsY = tall ? y + rowH - 14 : y + 13;
     for (let n = 0; n < C.maxLevel; n++) {
-      ctx.fillStyle = n < lv ? '#ffd34e' : 'rgba(255,255,255,0.2)';
-      ctx.fillRect(pipsX + n * 16, pipsY, 11, 7);
+      const tier2 = n >= T2;
+      ctx.fillStyle = n < lv ? (tier2 ? '#ff9a4e' : '#ffd34e') : 'rgba(255,255,255,0.2)';
+      ctx.fillRect(pipsX + n * pipStep + (tier2 ? 6 : 0), pipsY, 9, 7);
     }
     // 買うボタン（右）。段階が最大か、ポイントが足りないときは押せない
     game.buttons.push({

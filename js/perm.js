@@ -3,11 +3,17 @@
 
 const PERM_IDS = ['boots', 'cool', 'bullet', 'magnet', 'hp'];
 
+// 効果の「段数」: Lv1〜5 は1段ずつ、Lv6 からは1段が tier2.perMul 段ぶん（半分）として数える
+function permSteps(lv) {
+  const T = CONFIG.perm.tier2;
+  return Math.min(lv, T.from) + Math.max(0, lv - T.from) * T.perMul;
+}
+
 // 買った段階から、効果（倍率・足す量）を求める
 function permFx() {
   const P = (game.save && game.save.perm) || {};
   const C = CONFIG.perm;
-  const lv = (id) => P[id] || 0;
+  const lv = (id) => permSteps(P[id] || 0);
   return {
     boots: 1 + lv('boots') * C.boots.per,         // 移動速度の倍率
     cool: 1 - lv('cool') * C.cool.per,            // オーバーヒートの時間の倍率（短くなる）
@@ -18,9 +24,14 @@ function permFx() {
 }
 
 // 次の1段階の値段（今の段階 lv から）。段階ごとに少しずつ高くなる。10の位で丸める
+// Lv1〜5（lv = 0〜4）は今までどおり base × growth^lv。Lv6 から（lv >= tier2.from）は、
+// Lv5 の値段（丸める前）から tier2.growth ずつ伸ばす（1.8倍のままだと Lv10 が 1万pt を超えるため）
 function permPrice(id, lv) {
   const C = CONFIG.perm[id];
-  return Math.round((C.base * Math.pow(C.growth, lv)) / 10) * 10;
+  const T = CONFIG.perm.tier2;
+  if (lv < T.from) return Math.round((C.base * Math.pow(C.growth, lv)) / 10) * 10;
+  const lv5 = C.base * Math.pow(C.growth, T.from - 1);
+  return Math.round((lv5 * Math.pow(T.growth, lv - T.from + 1)) / 10) * 10;
 }
 
 // 買う。買えたら true（ポイントを使い、段階を1つ上げて、保存する）

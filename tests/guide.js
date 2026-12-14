@@ -58,7 +58,7 @@ function check(name, ok, detail = '') {
     cats.U.static.name, cats.U.giant.name, cats.U.long.name, cats.S.matatabi.name, cats.S.tabi.name, cats.S.laser.name, cats.S.nekojarashi.name];
   check('強化: レベルアップの強化・毛玉の派生・サブ武器（4種）が全部ある',
     upNames.every((n) => cats.upgrade.includes(n)) && cats.upgrade.length === 13, cats.upgrade.length + '件');
-  const permNames = Object.keys(cats.P).filter((k) => k !== 'maxLevel').map((k) => cats.P[k].name);
+  const permNames = Object.keys(cats.P).filter((k) => cats.P[k] && cats.P[k].name).map((k) => cats.P[k].name);
   check('永続強化: 5種が全部ある', permNames.length === 5 && permNames.every((n) => cats.perm.includes(n)), cats.perm.join(','));
 
   // 3. 数字は CONFIG と一致する（説明文に入っている）

@@ -287,8 +287,11 @@ const CONFIG = {
   points: { perXp: 1 },
 
   // 永続強化（おやつポイントで買う。買った分は次のプレイからずっと効く。素の数値は変えない）
+  // v1.1: 上限を Lv10 へ。Lv1〜5 の値段・効果は今までどおり（返金額も変わらない）。
+  //       Lv6〜10 は「値段の伸び」を緩やかにし（Lv5の値段から ×tier2.growth ずつ）、1段の効果は tier2.perMul 倍（半分）にする
   perm: {
-    maxLevel: 5,
+    maxLevel: 10,
+    tier2: { from: 5, growth: 1.25, perMul: 0.5 },   // from: ここまでが今までの段階（Lv6から2段目の伸び）
     boots:  { name: '肉球ブーツ', desc: '移動が速くなる', per: 0.04, base: 60, growth: 1.8 },          // 1段階で移動速度 +4%
     cool:   { name: '冷却性能', desc: 'オーバーヒートの回復が速くなる', per: 0.06, base: 60, growth: 1.8 }, // 冷却時間 −6%
     bullet: { name: '強い毛玉', desc: '毛玉の威力が上がる', per: 0.05, base: 80, growth: 1.8 },        // 威力 +5%

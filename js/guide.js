@@ -589,6 +589,7 @@ function guideEntries(cat) {
       lines: [
         `${C.desc}（1段階ごと。最大${P.maxLevel}段階）`,
         `1段階め ${permPrice(id, 0)} pt。全部買うと ${total} pt`,
+        `Lv${P.tier2.from + 1}からは、1段階の効果が${Math.round(P.tier2.perMul * 100)}%になる（値段の上がり方はゆるやか）`,
       ],
     };
   });
