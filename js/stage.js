@@ -75,6 +75,9 @@ const STAGE_LAYOUTS = {
   },
 };
 
+// 雨の公園（v1.1）: 絵ができるまでは、夜の公園と同じ判定を使う（絵を差し替えたら、ここを測り直す）
+STAGE_LAYOUTS.rainpark = { obstacles: STAGE_LAYOUTS.park.obstacles };
+
 class Stage {
   constructor() {
     const { w, h, wall } = CONFIG.room;

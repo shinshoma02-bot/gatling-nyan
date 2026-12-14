@@ -497,6 +497,18 @@ class Boss {
 }
 
 // 敵の出現と管理
+// 今のステージの出現の設定: CONFIG.spawn を土台に、ステージの spawn で置き換えた分だけ変える
+function spawnCfg() {
+  const st = typeof game !== 'undefined' && game && game.stageId ? CONFIG.stages.find((x) => x.id === game.stageId) : null;
+  return st && st.spawn ? { ...CONFIG.spawn, ...st.spawn } : CONFIG.spawn;
+}
+
+// 今のステージの敵の体力の倍率（書いていなければ 1）
+function stageHpMul() {
+  const st = typeof game !== 'undefined' && game && game.stageId ? CONFIG.stages.find((x) => x.id === game.stageId) : null;
+  return (st && st.hpMul) || 1;
+}
+
 class EnemyManager {
   constructor() {
     this.list = [];
@@ -512,14 +524,14 @@ class EnemyManager {
 
   // 時刻 t での出現間隔（だんだん短くなる）
   spawnInterval(t) {
-    const s = CONFIG.spawn;
+    const s = spawnCfg();
     const k = Math.min(t / s.rampSec, 1);
     return s.startInterval + (s.minInterval - s.startInterval) * k;
   }
 
   // 時刻 t での出現の種類を、重みで1つ選ぶ
   pickKind(t) {
-    const table = CONFIG.spawn.table;
+    const table = spawnCfg().table;
     let w = table[0].weights;
     for (const row of table) if (t >= row.from) w = row.weights;
     let sum = 0;
@@ -545,12 +557,18 @@ class EnemyManager {
   }
 
   spawn(kind, player, stage, t) {
-    const s = CONFIG.spawn;
+    const s = spawnCfg();
     const p = kind === 'boss'
       ? this.placeNear(player, stage, 500, 600, CONFIG.enemies.boss.radius)
       : this.placeNear(player, stage, s.minDist, s.maxDist, kind === 'crow' ? CONFIG.crow.radius : CONFIG.enemies[kind].radius);
     if (!p) return;
     const e = kind === 'boss' ? new Boss(p.x, p.y) : kind === 'crow' ? new Crow(p.x, p.y) : new Rat(p.x, p.y, kind);
+    // ステージの難しさ（体力の倍率）。ボスにも掛かる。今までのステージは 1 なので変わらない
+    const sm = stageHpMul();
+    if (sm !== 1) {
+      e.hp *= sm;
+      e.maxHp *= sm;
+    }
     // エンドレスでは、雑魚の体力が少しずつ上がる（素の数値は変えない。ボスは対象外）
     if (kind !== 'boss' && game.endless) {
       const m = endlessHpMul();
@@ -563,7 +581,7 @@ class EnemyManager {
 
   update(dt, player, stage, game) {
     const t = game.time;
-    const s = CONFIG.spawn;
+    const s = spawnCfg();
 
     // 通常の出現（時間で種類と間隔が変わる）。ステージ・イベントの倍率で速く減る
     this.timer -= dt * (game.spawnRate || 1);

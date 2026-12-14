@@ -197,6 +197,18 @@ function stageCfg(id) {
   return CONFIG.stages.find((s) => s.id === id);
 }
 
+// 今のステージの制限時間（秒）。ステージに timeLimit が無ければ、今までどおり CONFIG.timeLimit（10分）
+function stageTimeLimit() {
+  const st = stageCfg(game.stageId);
+  return (st && st.timeLimit) || CONFIG.timeLimit;
+}
+
+// 今のステージの目標スコア（無ければ null）
+function stageTargetScore() {
+  const st = stageCfg(game.stageId);
+  return (st && st.targetScore) || null;
+}
+
 // ステージを選ぶ（タイトルで）。ハイスコアは、そのステージのものに切り替える
 function selectStage(id) {
   game.stageId = id;
@@ -254,6 +266,7 @@ function newRun() {
   game.endlessRun = false;
   game.endlessT = 0;
   game.clearedOnce = false;
+  game.missedTarget = false;   // 目標スコアに届かずに時間切れで終わったか（結果の文に使う）
   game.earned = 0;
   game.pointsCounted = 0;
   game.lastHp = game.player.hp;
@@ -411,9 +424,20 @@ function update(dt) {
   }
   // ボス撃破の後は、スロー（0.4秒）の間だけ待ってからクリア画面へ（破裂とスローが見えるように）
   if (game.bossDown) game.bossDownT += dt;
-  // エンドレス中は、ボス撃破・10分では終わらない（体力0で終わる）
-  if (!game.endless && ((game.bossDown && game.bossDownT >= CONFIG.feedback.large.slowSec) || game.time >= CONFIG.timeLimit)) {
+  // エンドレス中は、ボス撃破・制限時間では終わらない（体力0で終わる）
+  if (!game.endless && game.bossDown && game.bossDownT >= CONFIG.feedback.large.slowSec) {
     endRun('clear');
+    return;
+  }
+  if (!game.endless && game.time >= stageTimeLimit()) {
+    // 目標スコアのあるステージ（雨の公園）: 時間切れの時に届いていなければゲームオーバー
+    const target = stageTargetScore();
+    if (target !== null && game.score() < target) {
+      game.missedTarget = true;
+      endRun('over');
+    } else {
+      endRun('clear');
+    }
     return;
   }
   if (game.pendingLevels > 0) {

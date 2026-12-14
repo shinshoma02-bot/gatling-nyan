@@ -403,12 +403,34 @@ const CONFIG = {
   // bg: 'art' = リビングの絵 / { image, color } = 絵（読めないときは color で塗る）
   // 家具・花壇・木などの判定は js/stage.js の STAGE_LAYOUTS にある
   // spawnMul: 敵の出現の多さ（間隔を割る倍率）。敵の数値（体力・速さ・ダメージ）は変えない
+  // v1.1 で足した、ステージごとの上書き（書かなければ今までどおり。リビング・庭・夜の公園は何も変わらない）:
+  //   spawn: { table, startInterval, minInterval, rampSec, captainAt, bossAt, maxAlive … } … CONFIG.spawn の項目を、このステージだけ置き換える（敵の顔ぶれ・出現の間隔・隊長とボスの時刻）
+  //   hpMul: 敵の体力の倍率（難しさ。ボスにも掛かる）
+  //   timeLimit: このステージの制限時間（秒）。書かなければ CONFIG.timeLimit（10分）
+  //   targetScore: 目標スコア。制限時間になった時、これに届いていればクリア、届いていなければゲームオーバー（ボスを倒せば、届かなくてもクリア）
+  //   rain: 雨の演出（drops = 雨粒の数、speed = 落ちる速さ px/秒、color）
   // dark / light: 夜の公園の暗い視界（dark は暗さ 0〜1、light は猫の周りの明るい円の半径（px））
   stages: [
     { id: 'living', name: 'リビング', bg: 'art', spawnMul: 1 },
     { id: 'garden', name: '庭', bg: { image: 'assets/stage-garden.png', color: '#3c6e3f' }, spawnMul: 1.6 },
     { id: 'park', name: '夜の公園', bg: { image: 'assets/stage-park-night.png', color: '#1b2446' }, spawnMul: 1,
       dark: 0.82, light: { inner: 150, outer: 340 } },
+    // v1.1: ステージ4「雨の公園」。夜の公園をクリアすると開く。90秒の短期決戦で、タヌキが出る
+    // 背景と障害物は仮で「夜の公園」の絵・判定を使い、雨と暗さはコードで描く（雨の公園の絵ができたら bg と STAGE_LAYOUTS.rainpark を差し替える）
+    { id: 'rainpark', name: '雨の公園', bg: { image: 'assets/stage-park-night.png', color: '#1d2a3a' }, spawnMul: 1,
+      dark: 0.55, light: { inner: 190, outer: 420 },
+      rain: { drops: 260, speed: 900, color: 'rgba(170,200,255,0.35)' },
+      hpMul: 2.2,                 // 難しさ ×2.2（敵の体力）
+      timeLimit: 90,              // 90秒
+      targetScore: 3500,          // 目標スコア
+      spawn: {
+        startInterval: 0.7,       // 出現の間隔は 0.7秒のまま（だんだん短くはならない）
+        minInterval: 0.7,
+        // 顔ぶれ: タヌキが 10%（重みの合計 1 のうち 0.1）
+        table: [{ from: 0, weights: { rat: 0.55, fast: 0.25, large: 0.1, tanuki: 0.1 } }],
+        captainAt: [],            // 隊長は出ない
+        bossAt: 60,               // ボスは 1:00 に出る（残り30秒）
+      } },
   ],
 
   // ランダムイベント（プレイ中に、一定間隔でどれか1つ。ボスがいる間は始めない）

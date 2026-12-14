@@ -305,11 +305,17 @@ function drawHud(ctx, game, w, h) {
   hudPanel(ctx, 6, 6, Math.min(260, w * 0.4) + 20, 112);
   hudPanel(ctx, w - 240, 6, 234, 74);
 
-  // 残り時間（10:00から減る）
-  const left = game.endless ? Math.floor(game.endlessT) : Math.max(0, Math.ceil(CONFIG.timeLimit - game.time));
+  // 残り時間（ステージの制限時間から減る。ふつうは10:00）
+  const left = game.endless ? Math.floor(game.endlessT) : Math.max(0, Math.ceil(stageTimeLimit() - game.time));
   const mm = String(Math.floor(left / 60)).padStart(2, '0');
   const ss = String(left % 60).padStart(2, '0');
   outlinedText(ctx, `${mm}:${ss}`, 16, 12, `${FONT_NUM} 22px ${FONT_STACK}`);
+  // 目標スコア（雨の公園など）: 時間の右に出す。届いたら黄色
+  const target = stageTargetScore();
+  if (target !== null && !game.endless) {
+    const reached = game.score() >= target;
+    outlinedText(ctx, `目標 ${target}${reached ? ' ✓' : ''}`, 100, 18, `${FONT_NUM} 13px ${FONT_STACK}`, reached ? '#ffd34e' : '#fff');
+  }
 
   // 体力バー
   const p = game.player;
@@ -655,9 +661,12 @@ function drawEventHud(ctx, game, w, h) {
 }
 
 // 夜の公園: 画面を暗くして、猫のまわりだけ明るく残す（絵の上にかぶせる）
+// 雨の公園: そのうえに雨を降らせる（部屋の中に斜めの線。時間はプレイの時計で進むので、ポーズ中は止まる）
 function drawStageLight(ctx, game) {
   const cfg = stageCfg(game.stageId);
-  if (!cfg.dark || game.screen !== 'play' || !game.player) return;
+  if (game.screen !== 'play' || !game.player) return;
+  if (cfg.rain) drawRain(ctx, cfg.rain, game.time);
+  if (!cfg.dark) return;
   const p = game.player;
   const { inner, outer } = cfg.light;
   const g = ctx.createRadialGradient(p.x, p.y, inner, p.x, p.y, outer);
@@ -666,6 +675,25 @@ function drawStageLight(ctx, game) {
   ctx.save();
   ctx.fillStyle = g;
   ctx.fillRect(-4000, -4000, CONFIG.room.w + 8000, CONFIG.room.h + 8000);
+  ctx.restore();
+}
+
+// 雨粒（部屋の座標で描く）。位置は番号から決めるので、毎フレーム同じ並びで流れる
+function drawRain(ctx, R, t) {
+  const W = CONFIG.room.w;
+  const H = CONFIG.room.h;
+  ctx.save();
+  ctx.strokeStyle = R.color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < R.drops; i++) {
+    const sp = R.speed * (0.8 + ((i * 37) % 10) / 25);     // 粒ごとに少し速さを変える
+    const x = ((i * 137.5 + t * sp * 0.25) % (W + 200)) - 100;
+    const y = ((i * 91.7) % (H + 120) + t * sp) % (H + 120) - 60;
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - 7, y - 26);
+  }
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -1534,7 +1562,12 @@ function drawEnd(ctx, game, w, h) {
   fadeIn(appear(0), () => {
     outlinedText(ctx, cleared ? 'クリア！' : 'やられた…', w / 2, head.y, `${FONT_HEAD} ${head.font}px ${FONT_STACK}`, cleared ? '#ffd34e' : '#9fb0d0', 'center');
   });
-  const line = cleared ? (game.bossDown ? 'ボスを倒した！' : '10分、生き残った！') : 'もう一度、がんばろう';
+  // 生き残った時間の言い方: 600秒 → 10分、90秒 → 90秒
+  const lim = stageTimeLimit();
+  const limText = lim % 60 === 0 ? `${lim / 60}分` : `${lim}秒`;
+  const line = cleared
+    ? (game.bossDown ? 'ボスを倒した！' : (stageTargetScore() !== null ? '目標スコア達成！' : `${limText}、生き残った！`))
+    : (game.missedTarget ? `目標スコア ${stageTargetScore()} に届かなかった` : 'もう一度、がんばろう');
   fadeIn(appear(80), () => {
     outlinedText(ctx, line, w / 2, L.line.y, `${FONT_BODY} ${L.line.font}px ${FONT_STACK}`, '#eef0fb', 'center');
   });
