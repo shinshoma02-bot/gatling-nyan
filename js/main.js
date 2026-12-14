@@ -655,6 +655,7 @@ function doAction(action) {
   else if (action === 'reviveSkip') { if (game.screen === 'revive') endRun('over'); }
   else if (action === 'dailyAd') watchDaily();
   else if (action.startsWith('buy:')) buyPerm(action.slice(4));
+  else if (action === 'carry:churu') buyCarryChuru();
   // 初期化は、押した直後には実行しない（確認を挟む）
   else if (action === 'permReset') game.permConfirm = true;
   else if (action === 'permResetNo') game.permConfirm = false;

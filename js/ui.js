@@ -486,11 +486,11 @@ function drawShop(ctx, game, w, h) {
   const C = CONFIG.perm;
   const bw = Math.min(560, w * 0.92);
   const x0 = (w - bw) / 2;
-  // 縦長は行を広く、横長（スマホを横に持った高さ）は行を細くして、5つとも画面に収める
+  // 縦長は行を広く、横長（スマホを横に持った高さ）は行を細くして、6行（強化5つ＋ちゅーる持ち越し）とも画面に収める
   const tall = h >= 640;
-  const rowH = tall ? 66 : 50;
-  const gap = tall ? 10 : 6;
-  // 横長: 上の見出しの下に、5行を詰めて入れる（最後の行まで画面の中に収まる）
+  const rowH = tall ? 66 : 46;
+  const gap = tall ? 10 : 4;
+  // 横長: 上の見出しの下に、6行を詰めて入れる（最後の行まで画面の中に収まる）
   const y0 = tall ? h * 0.2 : 60;
   const headY = tall ? h * 0.12 : 8;
   text(ctx, `おやつポイント ${game.save.points}`, w / 2, headY, `${FONT_BODY} 20px ${FONT_STACK}`, '#ffe9a8', 'center');
@@ -533,6 +533,37 @@ function drawShop(ctx, game, w, h) {
       disabled: max || game.save.points < price,
     });
   });
+  // 一番下の行: ちゅーる持ち越し（おやつポイントで買う。次のプレイで使う）
+  {
+    const S = CONFIG.carryShop.churu;
+    const y = y0 + PERM_IDS.length * (rowH + gap);
+    const have = game.save.carry.churu;
+    const full = have >= S.max;
+    ctx.save();
+    ctx.fillStyle = 'rgba(40,22,30,0.82)';
+    ctx.strokeStyle = 'rgba(255,170,190,0.35)';
+    ctx.beginPath();
+    ctx.roundRect(x0, y, bw, rowH, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    const ny = tall ? 24 : 7;
+    text(ctx, S.name, x0 + 18, y + ny, `${FONT_HEAD} ${tall ? 17 : 15}px ${FONT_STACK}`, '#ffffff', 'left');
+    text(ctx, S.desc, x0 + 18, y + (tall ? ny + 20 : 28), `${FONT_BODY} 12px ${FONT_STACK}`, '#cfd6f0', 'left');
+    // 持っている本数（強化の段階と同じ場所に、max 個の四角。持っている分がピンクで塗られる）
+    const pipsX = tall ? x0 + 18 : x0 + bw - 150 - 14 - (S.max * 13 - 4);
+    const pipsY = tall ? y + rowH - 14 : y + 13;
+    for (let n = 0; n < S.max; n++) {
+      ctx.fillStyle = n < have ? '#ff9fb6' : 'rgba(255,255,255,0.2)';
+      ctx.fillRect(pipsX + n * 13, pipsY, 9, 7);
+    }
+    game.buttons.push({
+      x: x0 + bw - 150, y: y + (rowH - 40) / 2, w: 132, h: 40,
+      label: full ? 'MAX' : `${S.price}pt`,
+      action: 'carry:churu',
+      disabled: full || game.save.points < S.price,
+    });
+  }
   // もどる（左上の角）と、初期化（右上の角）。初期化は、買った強化が1つも無いときは押せない
   const spent = permSpent();
   if (game.permConfirm) {

@@ -66,6 +66,17 @@ function resetPerm() {
   return refund;
 }
 
+// 持ち越しのちゅーるを、おやつポイントで1本買う。買えたら true（上限の本数・ポイント不足は false）
+function buyCarryChuru() {
+  const S = CONFIG.carryShop.churu;
+  const c = game.save.carry;
+  if (c.churu >= S.max || game.save.points < S.price) return false;
+  game.save.points -= S.price;
+  c.churu += 1;
+  writeSave();
+  return true;
+}
+
 // エンドレス: 続けた時間から、何段階目の強さか（rampSec ごとに1段階）
 function endlessStep() {
   return game.endless ? Math.floor(game.endlessT / CONFIG.endless.rampSec) : 0;
