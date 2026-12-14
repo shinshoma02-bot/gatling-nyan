@@ -12,6 +12,7 @@ const ART = {
     fast: artImage('assets/mouse-fast.png'),
     big: artImage('assets/mouse-big.png'),
     captain: artImage('assets/mouse-captain.png'),
+    tanuki: artImage('assets/tanuki.png'),         // v1.1: タヌキ（480×480・左向き）。歩行コマは無い＝静止画1枚のまま描く
   },
   // ネズミの歩行コマ（480×480・左向き・接地点は静止画と同じ）。隊長は歩行コマなし＝静止画のまま
   mouseWalk: {
@@ -35,6 +36,7 @@ const ART_ANCHORS = {
     fast: { x: 240, y: 372 },
     big: { x: 240, y: 340 },
     captain: { x: 240, y: 262 },
+    tanuki: { x: 240, y: 335 },   // 不透明な画素の重心（227, 334）に合わせた。x は他のネズミと同じく絵の中央
   },
   boss: { x: 320, y: 320 },
   snack: { x: 240, y: 240 },

@@ -222,11 +222,11 @@ const CONFIG = {
     },
     // v1.1: タヌキ（強い敵）。速くて硬く、倒すとスコアが大きい。出るのはステージの出現表に入っている所だけ（今は雨の公園）
     // 体力はネズミの5倍・速さはネズミの1.8倍（猫の歩く速さより速い）。ノックバックなし
-    // 絵は仮: 早ネズミの絵を茶色に染めて使う（tint）。本物の絵ができたら art / ART.mouse を差し替える
+    // 絵は assets/tanuki.png（静止画1枚）。歩行コマが無いので、ART.mouseWalk に無い＝静止画のまま描かれる
     tanuki: {
       name: 'タヌキ', hp: 20 * 5, speed: 90 * 1.8, radius: 18,
-      art: 'fast', tint: 'sepia(1) saturate(2.2) hue-rotate(-12deg) brightness(0.75)',
-      walkFps: 14,
+      art: 'tanuki',
+      walkFps: 14,                 // 歩行コマを足した時のコマ送り（毎秒）。今は使われない
       contactDamage: 12, contactCooldown: 0.5,
       score: 400,                  // 倒したときのスコア（ふつうの敵は score.kill の 10）
     },
@@ -416,8 +416,8 @@ const CONFIG = {
     { id: 'park', name: '夜の公園', bg: { image: 'assets/stage-park-night.png', color: '#1b2446' }, spawnMul: 1,
       dark: 0.82, light: { inner: 150, outer: 340 } },
     // v1.1: ステージ4「雨の公園」。夜の公園をクリアすると開く。90秒の短期決戦で、タヌキが出る
-    // 背景と障害物は仮で「夜の公園」の絵・判定を使い、雨と暗さはコードで描く（雨の公園の絵ができたら bg と STAGE_LAYOUTS.rainpark を差し替える）
-    { id: 'rainpark', name: '雨の公園', bg: { image: 'assets/stage-park-night.png', color: '#1d2a3a' }, spawnMul: 1,
+    // 背景は雨の公園の絵（assets/stage-park-rain.png）。配置は夜の公園と同じなので、障害物の判定は夜の公園と共有。雨と暗さはコードでも重ねて描く
+    { id: 'rainpark', name: '雨の公園', bg: { image: 'assets/stage-park-rain.png', color: '#1d2a3a' }, spawnMul: 1,
       dark: 0.55, light: { inner: 190, outer: 420 },
       rain: { drops: 260, speed: 900, color: 'rgba(170,200,255,0.35)' },
       hpMul: 2.2,                 // 難しさ ×2.2（敵の体力）
