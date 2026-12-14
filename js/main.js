@@ -228,7 +228,9 @@ game.hiscore = game.save.hi[game.stageId];
 stage.setStage(game.stageId);
 
 // 1回分のプレイの状態を作り直す
-function newRun() {
+// takeCarry: 持ち越し（ちゅーる・最初の経験値）を、このランで使うか。起動直後の下準備（タイトルの裏）では使わない
+//            （使うと、アプリを開き直しただけで、持ち越しのちゅーるが消えてしまうため）
+function newRun(takeCarry = true) {
   game.runId += 1;
   game.doubled = false;
   game.doubling = false;
@@ -251,7 +253,12 @@ function newRun() {
   game.time = 0;
   game.dying = null;      // やられアニメの経過時間（null = 倒れていない）
   game.level = 1;
-  game.xp = takeCarryAtStart();   // 次のランへ持ち越した経験値（最初のレベルアップが早くなる。点数には数えない）
+  if (takeCarry) {
+    game.xp = takeCarryAtStart();   // 次のランへ持ち越した経験値（最初のレベルアップが早くなる。点数には数えない）
+  } else {
+    game.xp = 0;
+    game.churuCarried = 0;
+  }
   game.totalXp = 0;
   game.pendingLevels = 0;
   game.levelUp = null;
@@ -278,7 +285,7 @@ function newRun() {
   stage.setStage(game.stageId);
   Feedback.reset();
 }
-newRun();
+newRun(false);   // 起動直後の下準備。持ち越しは、はじめるを押した時のランで使う
 game.screen = 'title';
 Bgm.setMode('title');   // 最初はタイトル曲（ブラウザは最初のタップまで音を出せないので、タップしてから鳴る）
 
