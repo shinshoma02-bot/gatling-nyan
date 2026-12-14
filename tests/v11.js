@@ -100,7 +100,7 @@ const OLD_SAVE = {
     for (let i = 0; i < 20000; i++) { const k = game.enemies.pickKind(10); n[k] = (n[k] || 0) + 1; }
     return { limit: stageTimeLimit(), target: stageTargetScore(), interval: game.enemies.spawnInterval(50), bossAt: sc.bossAt, ratHp: rat.maxHp, tanukiRate: n.tanuki / 20000 };
   });
-  check('雨の公園: 90秒・目標3500・出現0.7秒おき・ボス1:00', rp.limit === 90 && rp.target === 3500 && rp.interval === 0.7 && rp.bossAt === 60, JSON.stringify(rp));
+  check('雨の公園: 90秒・目標1500・出現0.7秒おき・ボス1:00', rp.limit === 90 && rp.target === 1500 && rp.interval === 0.7 && rp.bossAt === 60, JSON.stringify(rp));
   check('雨の公園: 敵の体力は2.2倍', Math.abs(rp.ratHp - 44) < 1e-9, String(rp.ratHp));
   check('雨の公園: タヌキはだいたい10%', Math.abs(rp.tanukiRate - 0.1) < 0.01, String(rp.tanukiRate));
   const miss = await page.evaluate(() => { game.player.hp = 1e6; game.time = 89.9; game.simulate(0.3); return { screen: game.screen, missed: game.missedTarget }; });

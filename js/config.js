@@ -422,7 +422,7 @@ const CONFIG = {
       rain: { drops: 260, speed: 900, color: 'rgba(170,200,255,0.35)' },
       hpMul: 2.2,                 // 難しさ ×2.2（敵の体力）
       timeLimit: 90,              // 90秒
-      targetScore: 3500,          // 目標スコア
+      targetScore: 1500,          // 目標スコア
       spawn: {
         startInterval: 0.7,       // 出現の間隔は 0.7秒のまま（だんだん短くはならない）
         minInterval: 0.7,
