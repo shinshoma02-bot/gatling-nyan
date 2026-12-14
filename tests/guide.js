@@ -49,9 +49,9 @@ function check(name, ok, detail = '') {
     E: CONFIG.enemies, U: CONFIG.upgrades, P: CONFIG.perm, S: CONFIG.sub, C: CONFIG.crow,
   }));
   const en = cats.E;
-  const enemyNames = [en.rat.name, en.fast.name, en.large.name, en.captain.name, cats.C.name, en.boss.name];
-  check('敵: ネズミ・早ネズミ・大ネズミ・大ネズミ隊長・カラス・ボス（6種）が全部ある',
-    enemyNames.every((n) => cats.enemy.includes(n)) && cats.enemy.length === 6, cats.enemy.join(','));
+  const enemyNames = [en.rat.name, en.fast.name, en.large.name, en.tanuki.name, en.captain.name, cats.C.name, en.boss.name];
+  check('敵: ネズミ・早ネズミ・大ネズミ・タヌキ・大ネズミ隊長・カラス・ボス（7種）が全部ある',
+    enemyNames.every((n) => cats.enemy.includes(n)) && cats.enemy.length === 7, cats.enemy.join(','));
   check('アイテム: おやつ（小魚）・大きめ・豪華・ボスの落とし物・ちゅーる（5種）',
     cats.snack.length === 5 && cats.snack.includes('ちゅーる') && cats.snack.some((n) => n.includes('小魚')), cats.snack.join(','));
   const upNames = [cats.U.rate.name, cats.U.cool.name, cats.U.size.name, cats.U.boots.name, cats.U.magnet.name, cats.U.churu.name,

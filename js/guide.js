@@ -487,6 +487,12 @@ function guideEntries(cat) {
         `当たると、体力を ${E.large.contactDamage} 減らす（${E.large.contactCooldown}秒ごと）`,
         `倒すと、大きめのおやつ（経験値 ${S.big.xp}）を落とす`,
       ] },
+      { name: E.tanuki.name, icon: (c, x, y) => guideEnemyIcon(c, x, y, 'tanuki'), lines: [
+        `体力 ${E.tanuki.hp}。速さはネズミの${ratio(E.tanuki.speed)}倍（猫より速い）`,
+        `当たると、体力を ${E.tanuki.contactDamage} 減らす（${E.tanuki.contactCooldown}秒ごと）`,
+        `倒すとスコア ${E.tanuki.score}。大きめのおやつ（経験値 ${S.big.xp}）を落とす`,
+        `${CONFIG.stages.filter((st) => (st.spawn?.table || []).some((r) => r.weights.tanuki)).map((st) => st.name).join('・') || '特別なステージ'}に出てくる`,
+      ] },
       { name: E.captain.name, icon: (c, x, y) => guideEnemyIcon(c, x, y, 'captain'), lines: [
         `体力 ${E.captain.hp}。速さはネズミの${ratio(E.captain.speed)}倍`,
         `当たると、体力を ${E.captain.contactDamage} 減らす（${E.captain.contactCooldown}秒ごと）`,

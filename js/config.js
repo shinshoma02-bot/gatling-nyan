@@ -194,6 +194,7 @@ const CONFIG = {
   enemies: {
     rat: {
       name: 'ネズミ', hp: 20, speed: 90, radius: 14,
+      art: 'normal',               // 絵（js/art.js の ART.mouse のキー）
       walkFps: 8,                  // 歩行コマ送り（毎秒）。見た目だけの設定
       knockPx: 3,                  // 毛玉が当たった時のノックバック（1コマあたりの押し幅・px）
       knockDecay: 0.75,            // ノックバックの減衰（1コマごとにこの割合で残る）
@@ -201,6 +202,7 @@ const CONFIG = {
     },
     fast: {
       name: '早ネズミ', hp: 10, speed: 90 * 1.5, radius: 12,   // 速さ: ネズミの1.5倍
+      art: 'fast',
       walkFps: 13,                 // 走りのコマ送り（速いほど速く回す）。見た目だけの設定
       knockPx: 3,                  // ノックバック（ネズミと同じ。大ネズミ・隊長・ボスには無い）
       knockDecay: 0.75,
@@ -208,13 +210,25 @@ const CONFIG = {
     },
     large: {
       name: '大ネズミ', hp: 100, speed: 90 * 0.6, radius: 24,  // 速さ: ネズミの0.6倍
+      art: 'big',
       walkFps: 5,                  // 歩行コマ送り（大きくて重いのでゆっくり）。見た目だけの設定
       contactDamage: 14, contactCooldown: 0.6,
     },
     captain: {
       name: '大ネズミ隊長', hp: 300, speed: 72, radius: 30,    // 速さは仮（ネズミの0.8倍）
+      art: 'captain',
       walkFps: 5,                  // 歩行コマ送り（毎秒）。大きくて重いのでゆっくり（大ネズミと同じ）。見た目だけの設定
       contactDamage: 18, contactCooldown: 0.6,
+    },
+    // v1.1: タヌキ（強い敵）。速くて硬く、倒すとスコアが大きい。出るのはステージの出現表に入っている所だけ（今は雨の公園）
+    // 体力はネズミの5倍・速さはネズミの1.8倍（猫の歩く速さより速い）。ノックバックなし
+    // 絵は仮: 早ネズミの絵を茶色に染めて使う（tint）。本物の絵ができたら art / ART.mouse を差し替える
+    tanuki: {
+      name: 'タヌキ', hp: 20 * 5, speed: 90 * 1.8, radius: 18,
+      art: 'fast', tint: 'sepia(1) saturate(2.2) hue-rotate(-12deg) brightness(0.75)',
+      walkFps: 14,
+      contactDamage: 12, contactCooldown: 0.5,
+      score: 400,                  // 倒したときのスコア（ふつうの敵は score.kill の 10）
     },
     boss: {
       name: 'ロボット掃除機', hp: 600, radius: 40,
@@ -275,7 +289,7 @@ const CONFIG = {
     boss:  { xp: 100, size: 80, glow: 1,    color: '#ffffff' },     // ボスの落とし物（従来どおり 100）
   },
   // 倒した敵が落とすおやつの段階
-  dropTier: { rat: 'fish', fast: 'fish', large: 'big', captain: 'feast', boss: 'boss', crow: 'big' },
+  dropTier: { rat: 'fish', fast: 'fish', large: 'big', captain: 'feast', boss: 'boss', crow: 'big', tanuki: 'big' },
   // ちゅーる（大ネズミ隊長がたまに落とす。拾うと体力が回復）
   churu: {
     chance: 0.3,           // 隊長を倒したとき、落とす確率（仮）

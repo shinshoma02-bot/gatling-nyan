@@ -118,7 +118,7 @@ const game = {
   // スコア: 撃破・経験値・ボス・クリアで決まる（仮の計算式）
   score() {
     const S = CONFIG.score;
-    let s = this.enemies.kills * S.kill + Math.floor(this.totalXp) * S.xp;
+    let s = this.enemies.kills * S.kill + (this.enemies.bonusScore || 0) + Math.floor(this.totalXp) * S.xp;
     if (this.bossDown) s += S.boss;
     if (this.screen === 'clear' || this.clearedOnce) s += S.clear;
     return s;
