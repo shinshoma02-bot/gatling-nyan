@@ -28,7 +28,12 @@ function upgradeCandidates(game) {
     list.push({ id, name: d.name, desc: derivDesc(id), weight: 1, available: () => cnt(id) === 0 });
   }
 
-  // サブ武器（最大2つ。持っているものはレベルアップ）
+  // 何度でも取れる小アップ（終盤の候補枯れ対策。常時候補。有限候補が尽きても、3択がちゅーるだけにならない）
+  for (const id of ['minorPow', 'minorSpd', 'minorHp']) {
+    list.push({ id, name: U[id].name, desc: minorDesc(id), weight: 1, available: () => true });
+  }
+
+  // サブ武器（最大 subMax 個。持っているものはレベルアップ）
   for (const type of ['matatabi', 'tabi', 'laser', 'nekojarashi']) {
     const cfg = CONFIG.sub[type];
     const have = game.subs.get(type);
@@ -48,6 +53,14 @@ function derivDesc(id) {
   if (id === 'static') return '当たった敵の近くにも電気が飛ぶ（半分のダメージ）';
   if (id === 'giant') return `毛玉がさらに大きく・ダメージ ×${U.giant.dmgMul}`;
   return '敵を1体すり抜ける';
+}
+
+// 小アップの説明（数字は CONFIG から）
+function minorDesc(id) {
+  const U = CONFIG.upgrades;
+  if (id === 'minorPow') return `毛玉の威力 +${Math.round(U.minorPow.add * 100)}%`;
+  if (id === 'minorSpd') return `移動速度 +${Math.round(U.minorSpd.add * 100)}%`;
+  return `最大体力 +${U.minorHp.add}（今の体力も）`;
 }
 
 // 重みつきで3つ選ぶ（同じものは出ない）
@@ -77,6 +90,11 @@ function applyChoice(game, choice) {
     game.player.hp = Math.min(game.player.maxHp, game.player.hp + U.churu.heal);
   } else {
     game.up.n[choice.id] = (game.up.n[choice.id] || 0) + 1;
+    // 体力の小アップは、最大と今の体力を両方 +add（取った回数は up.n に残り、次のランでは 0 から）
+    if (choice.id === 'minorHp') {
+      game.player.maxHp += U.minorHp.add;
+      game.player.hp += U.minorHp.add;
+    }
   }
 }
 
@@ -93,6 +111,9 @@ const UPGRADE_LOOK = {
   static: { accent: '#ffe27a' },      // 静電気＝稲妻（黄）
   giant: { accent: '#ffb07a' },       // 巨大毛玉＝大きい毛玉（橙）
   long: { accent: '#fff1d6' },        // 長毛＝毛の長い毛玉（クリーム）
+  minorPow: { accent: '#e6dcff' },    // 小アップ（何度でも）＝薄い紫（毛玉・肉球・ハートの絵を流用）
+  minorSpd: { accent: '#e6dcff' },
+  minorHp: { accent: '#e6dcff' },
   sub_matatabi: { accent: '#7ed957' },   // またたびボム＝葉（緑）
   sub_tabi: { accent: '#b8f08a' },       // またたび弾＝緑の玉（明るい緑）
   sub_laser: { accent: '#ff5d5d' },      // レーザー＝赤い点（赤）
@@ -109,6 +130,10 @@ function upgradeLevel(game, c) {
   }
   if (c.id === RARE_ID) return { lv: 0, max: 1, text: 'その場で回復（レア）' };
   if (['static', 'giant', 'long'].includes(c.id)) return { lv: 0, max: 1, text: 'はじめて取る（1回だけ）' };
+  if (['minorPow', 'minorSpd', 'minorHp'].includes(c.id)) {
+    // 何度でも取れる: 今までに取った回数だけ表示（上限なし）
+    return { lv: game.up.n[c.id] || 0, max: Infinity, text: '何度でも取れる' };
+  }
   const lv = game.up.n[c.id] || 0;
   const max = U[c.id].max;
   return { lv, max, text: `Lv ${lv} → ${lv + 1}（最大 ${max}）` };
@@ -116,6 +141,9 @@ function upgradeLevel(game, c) {
 
 // 強化のアイコン（コードで描く。cx, cy が中心、s が大きさの目安）
 function drawUpgradeIcon(ctx, id, cx, cy, s) {
+  // 小アップは、もとの強化の絵を使う（毛玉・肉球・ハート）
+  const alias = { minorPow: 'size', minorSpd: 'boots', minorHp: 'churu' };
+  id = alias[id] || id;
   ctx.save();
   ctx.lineCap = 'round';
   if (id === 'rate') {

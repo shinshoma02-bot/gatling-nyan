@@ -519,7 +519,8 @@ function drawShop(ctx, game, w, h) {
     // 横長: 上の段に名前と段階（右側）、下の段に説明。買うボタンより左に収める
     const ny = tall ? 24 : 7;
     text(ctx, C[id].name, x0 + 18, y + ny, `${FONT_HEAD} ${tall ? 17 : 15}px ${FONT_STACK}`, '#ffffff', 'left');
-    text(ctx, C[id].desc, x0 + 18, y + (tall ? ny + 20 : 28), `${FONT_BODY} 12px ${FONT_STACK}`, '#cfd6f0', 'left');
+    // 効果量の数字（1段階ごと）。Lv6 からは半分になる（ガイドのルールに書いてある）
+    text(ctx, permStepText(id), x0 + 18, y + (tall ? ny + 20 : 28), `${FONT_BODY} 12px ${FONT_STACK}`, '#ffe9a8', 'left');
     // 段階（maxLevel 個の四角。買った分が塗られる）。Lv6 からの2段目は、色を変えて少し離す
     const T2 = C.tier2.from;
     const pipStep = 13;

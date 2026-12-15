@@ -309,7 +309,7 @@ const CONFIG = {
     boots:  { name: '肉球ブーツ', desc: '移動が速くなる', per: 0.04, base: 60, growth: 1.8 },          // 1段階で移動速度 +4%
     cool:   { name: '冷却性能', desc: 'オーバーヒートの回復が速くなる', per: 0.06, base: 60, growth: 1.8 }, // 冷却時間 −6%
     bullet: { name: '強い毛玉', desc: '毛玉の威力が上がる', per: 0.05, base: 80, growth: 1.8 },        // 威力 +5%
-    magnet: { name: 'おやつ磁石', desc: 'おやつを引き寄せる範囲が広がる', per: 6, base: 50, growth: 1.7 }, // 範囲 +6
+    magnet: { name: 'おやつ磁石', desc: 'おやつを引き寄せる範囲が広がる', per: 15, base: 50, growth: 1.7 }, // 範囲 +15（v1.2: 6 → 15）
     hp:     { name: '体力アップ', desc: '最大体力が増える', per: 5, base: 70, growth: 1.8 },          // 最大体力 +5
   },
 
@@ -334,8 +334,12 @@ const CONFIG = {
     boots:  { name: '肉球ブーツ', add: 0.08, max: 4 },            // 移動速度 +8%
     magnet: { name: 'おやつ磁石', add: 40, max: 4 },              // 回収範囲 +40
     churu:  { name: 'ちゅーる回復', heal: 40, weight: 0.25 },     // その場で体力回復（レア枠・仮: 40回復）
-    subMax: 2,                                                    // サブ武器は最大2つ
+    subMax: 4,                                                    // サブ武器は最大4つ（v1.2: 2 → 4。全種）
     subLvMax: 3,                                                  // サブ武器の最大Lv
+    // 終盤の候補枯れ対策: 何度でも取れる小アップ（常時候補。有限候補が尽きても3択がちゅーるだけにならない）
+    minorPow: { name: '威力アップ（小）', add: 0.04 },            // 毛玉の威力 +4%（取るたびに重なる）
+    minorSpd: { name: '移動アップ（小）', add: 0.03 },            // 移動速度 +3%（取るたびに重なる）
+    minorHp:  { name: '体力アップ（小）', add: 5 },              // 最大体力 +5（今の体力も +5）
     // 毛玉の派生（それぞれ1回だけ取れる）
     static:  { name: '静電気毛玉', chainMul: 0.5, chainRange: 90 },  // 当たった先の近くの敵にも半分のダメージ
     giant:   { name: '巨大毛玉', sizeMul: 1.8, dmgMul: 1.5 },       // 大きく、ダメージ ×1.5

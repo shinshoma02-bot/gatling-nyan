@@ -9,8 +9,8 @@ function upgradeEffects(n) {
     coolAfterAdd: c('cool') * U.cool.addSec,
     coolSubSec: c('cool') * U.cool.subSec,
     sizeMul: Math.pow(U.size.mul, c('size')) * (c('giant') ? U.giant.sizeMul : 1),
-    dmgMul: (c('giant') ? U.giant.dmgMul : 1) * P.bullet,
-    bootsMul: (1 + c('boots') * U.boots.add) * P.boots,
+    dmgMul: (c('giant') ? U.giant.dmgMul : 1) * P.bullet * (1 + c('minorPow') * U.minorPow.add),
+    bootsMul: (1 + c('boots') * U.boots.add) * P.boots * (1 + c('minorSpd') * U.minorSpd.add),
     magnet: CONFIG.player.magnetRange + c('magnet') * U.magnet.add + P.magnet,
     pierce: c('long') ? U.long.pierce : 0,
     chainMul: c('static') ? U.static.chainMul : 0,
@@ -296,7 +296,7 @@ class Bullet {
   }
 }
 
-// サブ武器の管理（最大2つ）。またたび弾・レーザーポインター・猫じゃらし旋回
+// サブ武器の管理（最大は CONFIG.upgrades.subMax 個）。またたび弾・レーザーポインター・猫じゃらし旋回
 // subs: [{ type: 'matatabi'|'laser'|'nekojarashi', lv }]
 // サブ武器の段階の上限（またたび弾は5段階。他は従来の上限）
 function subMaxLv(type) {
@@ -402,7 +402,7 @@ class SubWeapons {
     return this.list.find((s) => s.type === type) || null;
   }
 
-  // 強化で増やす。新しい武器なら枠（最大2）を使う
+  // 強化で増やす。新しい武器なら枠（最大 subMax 個）を使う
   add(type) {
     const have = this.get(type);
     if (have) {
