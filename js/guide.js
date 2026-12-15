@@ -7,6 +7,7 @@ const GUIDE_CATS = [
   { id: 'snack', name: 'アイテム' },
   { id: 'upgrade', name: '強化' },
   { id: 'perm', name: '永続強化' },
+  { id: 'rule', name: 'ルール' },
 ];
 
 // ガイドの絵の時計（秒）。絵は毎フレーム描き直すので、動きはこの時計で決める（震えないように、ゆっくり）
@@ -555,6 +556,15 @@ function guideEntries(cat) {
       { name: U.churu.name, icon: (c, x, y) => guideChuruIcon(c, x, y), lines: [
         `その場で、体力を ${U.churu.heal} 回復（レア）`,
       ] },
+      { name: U.minorPow.name, icon: guideIconYarn, lines: [
+        `毛玉の威力 +${Math.round(U.minorPow.add * 100)}%。何度でも取れる（取るたびに重なる）`,
+      ] },
+      { name: U.minorSpd.name, icon: guideIconBoots, lines: [
+        `移動の速さ +${Math.round(U.minorSpd.add * 100)}%。何度でも取れる（取るたびに重なる）`,
+      ] },
+      { name: U.minorHp.name, icon: guideIconHp, lines: [
+        `最大体力 +${U.minorHp.add}（今の体力も +${U.minorHp.add}）。何度でも取れる`,
+      ] },
       { name: U.static.name, icon: guideIconStatic, lines: [
         `当たった敵の近く（${U.static.chainRange}の中）の敵にも、半分のダメージ。1回だけ取れる`,
       ] },
@@ -567,7 +577,7 @@ function guideEntries(cat) {
       { name: sub.matatabi.name, icon: guideIconMatatabiBomb, lines: [
         `${sub.matatabi.cd}秒ごとに、遠くの敵の足元で爆発（射程 ${sub.matatabi.range}・爆発の半径 ${sub.matatabi.radius}）`,
         `ダメージ ${sub.matatabi.damage}。Lvが上がるごとに、ダメージ +${Math.round(sub.matatabi.perLvDamage * 100)}%`,
-        'サブ武器（最大2つ）。Lvは最大3',
+        `サブ武器（最大${U.subMax}つ）。Lvは最大3`,
       ] },
       { name: sub.tabi.name, icon: guideIconTabi, lines: [
         `${sub.tabi.cd}秒ごとに発射。一番近い敵へ、ふらふら寄っていく`,
@@ -584,8 +594,30 @@ function guideEntries(cat) {
       ] },
     ];
   }
+  // ルール（レベルアップ・サブ武器の上限・永続強化の上限。数字は CONFIG から）
+  if (cat === 'rule') {
+    const T2 = P.tier2;
+    return [
+      { name: 'レベルアップの仕組み', icon: guideIconYarn, lines: [
+        `おやつ（経験値）を集めるとレベルアップ。Lv1→2 は ${CONFIG.xp.first}、以降は1つ上がるごとに +${CONFIG.xp.step} ずつ必要になる`,
+        'レベルアップのたびに、強化の3択から1つ選ぶ',
+      ] },
+      { name: 'サブ武器の保持上限', icon: (c, x, y) => guideIconToy(c, x, y), lines: [
+        `サブ武器は、同時に最大 ${U.subMax} つまで持てる（4種すべてを持てる）`,
+        '持っているサブ武器を選ぶと、そのLvが上がる（Lvの上限は武器ごと）',
+      ] },
+      { name: '永続強化の上限', icon: guideIconCool, lines: [
+        `タイトルの強化は、各 ${P.maxLevel} 段階まで`,
+        `Lv${T2.from + 1}（${T2.from + 1}段階め）からは、1段階の効果が ${Math.round(T2.perMul * 100)}%（半分）。値段の上がり方もゆるやか`,
+      ] },
+      { name: '何度でも取れる小アップ', icon: guideIconRate, lines: [
+        `威力 +${Math.round(U.minorPow.add * 100)}%・移動 +${Math.round(U.minorSpd.add * 100)}%・最大体力 +${U.minorHp.add} は、上限なしで何度でも候補に出る`,
+        '有限の強化が尽きても、3択がちゅーるだけにはならない',
+      ] },
+    ];
+  }
   // 永続強化（タイトルの強化で、おやつポイントで買う）
-  const permIcons = { boots: guideIconBoots, cool: guideIconCool, bullet: guideIconYarn, magnet: guideIconMagnet, hp: guideIconHp };
+  const permIcons ={ boots: guideIconBoots, cool: guideIconCool, bullet: guideIconYarn, magnet: guideIconMagnet, hp: guideIconHp };
   return PERM_IDS.map((id) => {
     const C = P[id];
     const total = Array.from({ length: P.maxLevel }, (_, l) => permPrice(id, l)).reduce((a, b) => a + b, 0);
@@ -593,7 +625,7 @@ function guideEntries(cat) {
       name: C.name,
       icon: permIcons[id],
       lines: [
-        `${C.desc}（1段階ごと。最大${P.maxLevel}段階）`,
+        `${C.desc}（${permStepText(id)}。最大${P.maxLevel}段階）`,
         `1段階め ${permPrice(id, 0)} pt。全部買うと ${total} pt`,
         `Lv${P.tier2.from + 1}からは、1段階の効果が${Math.round(P.tier2.perMul * 100)}%になる（値段の上がり方はゆるやか）`,
       ],

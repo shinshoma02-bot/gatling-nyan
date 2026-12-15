@@ -106,17 +106,19 @@ function check(name, ok, detail = '') {
   });
   check('ちゅーる回復で体力 +40（上限100）', churu.a === 90 && churu.b === 100, `a=${churu.a}, b=${churu.b}`);
 
-  // ---- サブ武器は最大2つ ----
+  // ---- サブ武器は最大4つ（v1.2: 4種すべて持てる） ----
   const subs = await page.evaluate(() => {
     game.subs = new SubWeapons();
     game.subs.add('matatabi');
     game.subs.add('laser');
-    const third = game.subs.canAdd('nekojarashi');
+    game.subs.add('tabi');
+    const fourth = game.subs.canAdd('nekojarashi');
+    game.subs.add('nekojarashi');
     const lvUpOk = game.subs.canAdd('matatabi');
     game.subs.add('matatabi');
-    return { n: game.subs.list.length, third, lvUpOk, lv: game.subs.get('matatabi').lv };
+    return { n: game.subs.list.length, fourth, lvUpOk, lv: game.subs.get('matatabi').lv };
   });
-  check('サブ武器は2つまで（3つ目は取れない）', subs.n === 2 && !subs.third, `n=${subs.n}, third=${subs.third}`);
+  check('サブ武器は4つまで持てる（4種すべて）', subs.n === 4 && subs.fourth, `n=${subs.n}, fourth=${subs.fourth}`);
   check('持っているサブ武器はレベルアップできる', subs.lvUpOk && subs.lv === 2, `lv=${subs.lv}`);
 
   // ---- またたび弾: 最寄りの敵に爆発（15ダメージ）・4秒ごと ----

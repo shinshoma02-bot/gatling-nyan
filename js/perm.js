@@ -23,6 +23,17 @@ function permFx() {
   };
 }
 
+// 1段階ごとの効果量の文（ショップ・ガイドの数字。CONFIG の per から作る）
+function permStepText(id) {
+  const p = CONFIG.perm[id];
+  const pct = Math.round(p.per * 100);
+  if (id === 'boots') return `移動速度 +${pct}%／段`;
+  if (id === 'cool') return `冷却時間 −${pct}%／段`;
+  if (id === 'bullet') return `毛玉の威力 +${pct}%／段`;
+  if (id === 'magnet') return `おやつを拾う範囲 +${p.per}px／段`;
+  return `最大体力 +${p.per}／段`;   // hp
+}
+
 // 次の1段階の値段（今の段階 lv から）。段階ごとに少しずつ高くなる。10の位で丸める
 // Lv1〜5（lv = 0〜4）は今までどおり base × growth^lv。Lv6 から（lv >= tier2.from）は、
 // Lv5 の値段（丸める前）から tier2.growth ずつ伸ばす（1.8倍のままだと Lv10 が 1万pt を超えるため）
