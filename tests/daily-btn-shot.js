@@ -12,7 +12,7 @@ let failures = 0;
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(() => {
       window.Capacitor = { isNativePlatform: () => true, Plugins: { Browser: { open() {} }, GameCenter: { signIn: async () => ({ signedIn: false }) },
-        AdMob: { initialize: async () => {}, prepareRewardVideoAd: async () => ({}), showRewardVideoAd: async () => ({}), requestTrackingAuthorization: async () => {} } } };
+        LevelPlay: { initialize: async () => ({ sdkVersion: '9.6.1' }), loadRewarded: async () => {}, isReady: async () => ({ ready: true }), showRewarded: async () => ({ shown: true, rewarded: true }), requestTrackingAuthorization: async () => ({ status: 'authorized' }) } } };
     });
     await page.goto(url);
     await page.waitForFunction(() => game.buttons.some((b) => b.action === 'dailyAd'), null, { timeout: 15000 });
