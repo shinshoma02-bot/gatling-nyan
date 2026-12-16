@@ -7,6 +7,8 @@ const Ads = {
   busy: false,         // 今、広告を読み込み・表示している（二重に出さない）
   starting: null,      // 起動時の処理（ATT の確認 → 初期化 → 最初の広告の読み込み）。一度だけ走らせる
   queued: false,       // 起動時の処理を予約したか
+  // 診断（診断表示にだけ使う）: ATT の結果・初期化の成否・直近のエラー（コードとメッセージ）・通知・直前のリワードの結果。広告の動きには使わない
+  diag: { att: '-', init: '-', sdk: '', err: [], ev: [], last: '-' },
 
   // 使う会社（config で1つだけ）: 'levelplay' か 'admob'。どちらも無効なら null。両方 true なら LevelPlay
   kind() {
@@ -56,22 +58,94 @@ const Ads = {
   async runStart() {
     const p = this.plugin();
     if (!p) return;
-    try { await p.requestTrackingAuthorization(); } catch (e) { /* 断られても広告は出せる（非対応の端末も同じ） */ }
+    this.diag.init = '実行中';
+    if (this.kind() === 'levelplay') this.listen(p);
+    try {
+      const r = await p.requestTrackingAuthorization();
+      this.diag.att = (r && r.status) || '不明';
+    } catch (e) { this.diag.att = '失敗'; this.note('ATT', e); /* 断られても広告は出せる（非対応の端末も同じ） */ }
     if (this.kind() === 'levelplay') {
       // 同意の設定は、初期化の前に渡す（LevelPlay の推奨）。失敗しても、初期化は続ける
-      try { await p.setConsent(CONFIG.ads.consent); } catch (e) { /* 同意の設定だけ失敗しても、広告は止めない */ }
+      try { await p.setConsent(CONFIG.ads.consent); } catch (e) { this.note('同意', e); /* 同意の設定だけ失敗しても、広告は止めない */ }
     }
     try {
       if (this.kind() === 'levelplay') {
-        await p.initialize({ appKey: this.levelplayIds().appKey });
+        const r = await p.initialize({ appKey: this.levelplayIds().appKey });
+        this.diag.sdk = (r && r.sdkVersion) || '';
       } else {
         await p.initialize({ initializeForTesting: CONFIG.ads.admob.testMode });
       }
       this.ready = true;
+      this.diag.init = 'OK';
       await this.prepare();
     } catch (e) {
       this.ready = false;
+      this.diag.init = 'NG';
+      this.note('初期化', e);
     }
+  },
+
+  // 診断: エラーを残す（コードとメッセージを、直近4件まで）。広告の流れは変えない
+  note(where, e) {
+    const code = e && e.code !== undefined ? e.code : '';
+    const msg = e && typeof e === 'object' ? (e.message || e.error || '') : String(e || '');
+    const text = `${where} ${code} ${msg}`.replace(/\s+/g, ' ').trim().slice(0, 90);
+    this.diag.err = [text, ...this.diag.err].slice(0, 4);
+  },
+
+  // 診断: LevelPlay からの通知（読み込み・表示・閉じた・報酬）を残す。失敗の通知は、エラーとして残す
+  listen(p) {
+    for (const name of ['loaded', 'loadFailed', 'displayed', 'displayFailed', 'closed', 'rewarded']) {
+      try {
+        Promise.resolve(p.addListener(name, (d) => {
+          if (name === 'loadFailed' || name === 'displayFailed') this.note(name, d && d.error);
+          else this.diag.ev = [name, ...this.diag.ev].slice(0, 4);
+        })).catch((e) => this.note('通知の登録', e));
+      } catch (e) { this.note('通知の登録', e); }
+    }
+  },
+
+  // 診断表示の文字（アプリ版だけ。CONFIG.ads.diag.show が false なら空）
+  diagLines() {
+    const cap = window.Capacitor;
+    if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) return [];
+    if (!CONFIG.ads.diag || !CONFIG.ads.diag.show) return [];
+    const d = this.diag;
+    const kind = this.kind();
+    const lines = [
+      `広告 診断: ${kind === 'levelplay' ? 'LevelPlay' : (kind || '切')} / プラグイン${this.plugin() ? 'あり' : 'なし'} / ATT ${d.att} / 初期化 ${d.init}${d.sdk ? ' (SDK ' + d.sdk + ')' : ''}`,
+      `読込: ${this.loaded ? '済' : '未'} / 直前のリワード: ${d.last}`,
+    ];
+    for (const s of d.err) lines.push('エラー ' + s);
+    if (d.ev.length) lines.push('通知 ' + d.ev.join(' > '));
+    return lines;
+  },
+
+  // 診断表示を描く（画面の左下・小さく）。描けなくても、ゲームは止めない
+  drawDiag(ctx, w, h) {
+    try {
+      const lines = this.diagLines();
+      if (!lines.length) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.save();
+      ctx.font = '11px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      const maxW = Math.min(w - 16, 800) - 12;
+      const rows = lines.map((s) => {
+        let t = s;
+        while (t.length > 1 && ctx.measureText(t).width > maxW) t = t.slice(0, -1);
+        return t;
+      });
+      const lh = 15;
+      const top = h - rows.length * lh - 10;
+      const boxW = Math.min(maxW + 12, Math.max(...rows.map((t) => ctx.measureText(t).width)) + 12);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+      ctx.fillRect(6, top, boxW, rows.length * lh + 6);
+      ctx.fillStyle = '#ffe9a8';
+      rows.forEach((t, i) => ctx.fillText(t, 12, top + 14 + i * lh));
+      ctx.restore();
+    } catch (e) { /* 表示だけの失敗は、ゲームを止めない */ }
   },
 
   // 次のリワード広告を読み込む（表示の後にも呼ぶ）
@@ -87,6 +161,7 @@ const Ads = {
       this.loaded = true;
     } catch (e) {
       this.loaded = false;
+      this.note('読込', e);
     }
   },
 
@@ -107,14 +182,16 @@ const Ads = {
   // リワード広告を見る。最後まで見て報酬をもらえたら true。途中で閉じた・読めなかった・失敗は false
   async showReward() {
     const p = this.plugin();
-    if (!p || this.busy) return false;
+    if (!p) { this.diag.last = 'プラグインなし'; return false; }
+    if (this.busy) { this.diag.last = '読込・表示の途中'; return false; }
     this.busy = true;
+    let why = '';   // 診断: 結果の理由（画面の表示だけに使う）
     try {
       // 起動時の処理（ATT の確認と初期化）が終わるまで待つ。ATT の前には広告を出さない
       if (!this.starting) this.start();
       await this.starting;
       if (!this.loaded) await this.prepare();
-      if (!this.loaded) return false;
+      if (!this.loaded) { why = '未読込（初期化か読込が失敗）'; return false; }
       let rewarded = false;
       if (this.kind() === 'levelplay') {
         // 表示できる状態かを確かめてから出す（まだ読み込み中なら出せず false。ボタンは残るので、もう一度押せる）
@@ -123,17 +200,25 @@ const Ads = {
           // 閉じるまで待つ。報酬は「視聴が完了した」時だけ rewarded が true（途中で閉じたら false）
           const r = await p.showRewarded({ adUnitId: this.unitId() });
           rewarded = !!(r && r.rewarded);
+          if (r && r.error) this.note('表示', r.error);
+          why = rewarded ? '報酬あり' : (r && r.error ? '表示エラー' : '途中で閉じた');
+        } else {
+          why = '準備できず（isReady=false）';
         }
       } else {
         rewarded = !!(await p.showRewardVideoAd());
+        why = rewarded ? '報酬あり' : '報酬なし';
       }
       this.loaded = false;
       return rewarded;
     } catch (e) {
       this.loaded = false;
+      this.note('表示', e);
+      why = '例外';
       return false;
     } finally {
       this.busy = false;
+      this.diag.last = why || '-';
       this.prepare();   // 次の広告を先に読んでおく
     }
   },
