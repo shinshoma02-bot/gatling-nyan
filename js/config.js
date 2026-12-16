@@ -126,7 +126,7 @@ const CONFIG = {
     // 開発中だけ true にすると、Unity 公式のテスト用 ID（テスト広告のみ）に切り替わる。開発後は必ず false に戻す（app/store/submission-checklist.md の E0）
     levelplay: {
       enabled: true,
-      testMode: true,
+      testMode: false,
       appKey: '2a9bca485',                  // 本番の App Key
       rewardId: '4t2690s5wjwhiodz',         // 本番のリワード広告ユニット
       testAppKey: '8545d445',               // Unity 公式サンプル（iOS）の App Key（テスト広告のみ）
@@ -145,7 +145,7 @@ const CONFIG = {
     },
     // 診断表示（診断ビルド用・既定はオン）: アプリ版の画面の左下に、広告の状態（初期化・ATT・読み込み・直前の結果）とエラー（コード・メッセージ）を小さく出す。
     // 広告の動き自体は変わらない。原因が分かったら show を false に戻す（リリース前に必ず確認）
-    diag: { show: true },
+    diag: { show: false },
     doubleMul: 2,                                             // 広告を見たら、このランのおやつポイントが何倍になるか（2 = 2倍）
     // リザルトで広告を見たあとの選択肢は、A: おやつ2倍 / B: 次ランのちゅーる持ち越し / C: ルーレット（1回の視聴で1つだけ）
     // 復活: やられた時に広告を見ると、体力が半分で戻り、少しの間は無敵（1ランに1回）
