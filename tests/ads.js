@@ -1,5 +1,5 @@
 // 広告（リワード）の確認: node tests/ads.js
-// Web版では何も出ないこと。アプリ版（AdMob の偽物を入れて）では、
+// Web版では何も出ないこと。アプリ版（LevelPlay の偽物を入れて）では、
 // 1) 結果のボタンに数字が出る 2)「あと少し」の文 3) A/B/C の3択（1つだけ付く・二重に付かない）
 // 4) ルーレットの付与 5) 復活（1ランに1回・体力半分・無敵）6) 1日1回（日付が変われば戻る）を確かめる。
 const path = require('path');
@@ -11,25 +11,32 @@ function check(name, ok, detail = '') {
   if (!ok) failures++;
 }
 
-// アプリ版の偽物（AdMob プラグイン）。呼ばれた回数を window.__ad に残す
+// アプリ版の偽物（LevelPlay プラグイン）。呼ばれた回数を window.__ad に残す（AdMob の偽物は、呼ばれたら admob を数える）
 function nativeStub() {
   return `
-    window.__ad = { prepared: 0, shown: 0, track: 0, rewardFail: false, order: [] };
+    window.__ad = { prepared: 0, shown: 0, track: 0, rewardFail: false, order: [], admob: 0 };
     window.Capacitor = {
       isNativePlatform: () => true,
       Plugins: {
         Browser: { open: () => {} },
         GameCenter: { signIn: async () => ({ signedIn: false }) },
-        AdMob: {
-          initialize: async () => { __ad.order.push('init'); },
-          prepareRewardVideoAd: async () => { __ad.prepared++; return { adUnitId: 'test' }; },
-          showRewardVideoAd: async () => {
+        LevelPlay: {
+          initialize: async (o) => { __ad.order.push('init'); __ad.init = o; return { sdkVersion: '9.6.1' }; },
+          loadRewarded: async (o) => { __ad.prepared++; __ad.load = o; },
+          isReady: async () => ({ ready: true }),
+          showRewarded: async () => {
             __ad.shown++;
             await new Promise((r) => setTimeout(r, 150));   // 広告を見ている間（二重に押せるように少し待つ）
-            if (__ad.rewardFail) throw new Error('closed early');
-            return { type: 'coins', amount: 1 };
+            if (__ad.rewardFail) return { shown: true, rewarded: false };   // 途中で閉じた（報酬なし）
+            return { shown: true, rewarded: true, reward: { name: 'coins', amount: 1 } };
           },
-          requestTrackingAuthorization: async () => { __ad.track++; __ad.order.push('track'); },
+          requestTrackingAuthorization: async () => { __ad.track++; __ad.order.push('track'); return { status: 'authorized' }; },
+        },
+        AdMob: {
+          initialize: async () => { __ad.admob++; },
+          prepareRewardVideoAd: async () => { __ad.admob++; return {}; },
+          showRewardVideoAd: async () => { __ad.admob++; return null; },
+          requestTrackingAuthorization: async () => { __ad.admob++; },
         },
       },
     };
@@ -110,7 +117,9 @@ async function watchToPick(page) {
     check('アプリ版: 起動直後は、ATT も広告の読み込みもまだしない', early.track === 0 && early.prepared === 0, JSON.stringify(early));
     await page.waitForFunction(() => __ad.prepared >= 1, null, { timeout: 5000 }).catch(() => {});
     const init = await page.evaluate(() => ({ prepared: __ad.prepared, track: __ad.track, order: __ad.order.join('>') }));
-    check('アプリ版: ATT を聞いてから、AdMob を初期化して、最初の広告を読む（ATT → init の順）', init.prepared >= 1 && init.track === 1 && init.order === 'track>init', JSON.stringify(init));
+    check('アプリ版: ATT を聞いてから、LevelPlay を初期化して、最初の広告を読む（ATT → init の順）', init.prepared >= 1 && init.track === 1 && init.order === 'track>init', JSON.stringify(init));
+    const lp = await page.evaluate(() => ({ appKey: __ad.init && __ad.init.appKey, adUnit: __ad.load && __ad.load.adUnitId, admob: __ad.admob }));
+    check('LevelPlay: テスト中は Unity 公式のテスト用 App Key・広告ユニットで初期化・読み込み（AdMob は呼ばれない）', lp.appKey === '8545d445' && lp.adUnit === 'qwouvdrkuwivay5q' && lp.admob === 0, JSON.stringify(lp));
     await endResult(page);
     // 項目1: ボタンに、今のランの数字が出る
     const r0 = await page.evaluate(() => ({ earned: game.earned, label: (game.buttons.find((b) => b.action === 'adDouble') || {}).label || null, points: game.save.points }));

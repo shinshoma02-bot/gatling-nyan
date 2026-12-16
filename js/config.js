@@ -118,13 +118,28 @@ const CONFIG = {
     sizeScale: { small: 0.8, mid: 1, large: 1.25 },   // スティックの土台の半径に掛ける割合
     sizeDefault: 'mid',
   },
-  // 広告（AdMob・リワードだけ。アプリ版のみ。プレイ中の割り込み・バナーは出さない）
-  // testMode が true の間は、Google のテスト広告を使う（開発・確認中）。本番を出す時は false にする
+  // 広告（リワードだけ。アプリ版のみ。プレイ中の割り込み・バナーは出さない）
+  // 会社は LevelPlay（Unity Ads をメディエーション）。AdMob は下の admob で無効化して残してある（使うのは1社だけ）
   ads: {
-    testMode: false,
     trackingDelayMs: 1200,                                    // 起動後、タイトルが出てからATT（追跡の許可）を聞くまでの待ち時間（直後だとダイアログが出ないことがあるため）
-    rewardId: 'ca-app-pub-9366895654732858/6603386928',      // 本番のリワード広告ユニット
-    testRewardId: 'ca-app-pub-3940256099942544/1712485313',  // Google のテスト用リワード（iOS）
+    // LevelPlay（使う）。testMode が true の間は Unity 公式のテスト用 ID を使う（本番の実広告は出ない）
+    // ★ 提出（リリース）の前に testMode を false にする（app/store/submission-checklist.md の E0）
+    levelplay: {
+      enabled: true,
+      testMode: true,
+      appKey: '2a9bca485',                  // 本番の App Key
+      rewardId: '4t2690s5wjwhiodz',         // 本番のリワード広告ユニット
+      testAppKey: '8545d445',               // Unity 公式サンプル（iOS）の App Key（テスト広告のみ）
+      testRewardId: 'qwouvdrkuwivay5q',     // 同・リワード（テスト広告のみ）
+    },
+    // AdMob（旧・無効）。enabled が false の間は、初期化も広告の読み込みも一切走らない。
+    // 戻す時は、admob.enabled を true にし、levelplay.enabled を false にする（両方 true なら LevelPlay が優先され、AdMob は初期化しない）
+    admob: {
+      enabled: false,
+      testMode: false,
+      rewardId: 'ca-app-pub-9366895654732858/6603386928',      // 本番のリワード広告ユニット
+      testRewardId: 'ca-app-pub-3940256099942544/1712485313',  // Google のテスト用リワード（iOS）
+    },
     doubleMul: 2,                                             // 広告を見たら、このランのおやつポイントが何倍になるか（2 = 2倍）
     // リザルトで広告を見たあとの選択肢は、A: おやつ2倍 / B: 次ランのちゅーる持ち越し / C: ルーレット（1回の視聴で1つだけ）
     // 復活: やられた時に広告を見ると、体力が半分で戻り、少しの間は無敵（1ランに1回）
