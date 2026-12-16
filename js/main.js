@@ -841,6 +841,7 @@ function frame(now) {
     game.chooseUpgrade(game.levelUp.pressI);
   }
   render();
+  Ads.drawDiag(ctx, screenW, screenH);   // アプリ版の診断表示（CONFIG.ads.diag.show が true の時だけ。Web版では何も出ない）
   requestAnimationFrame(frame);
 }
 // 画面が裏に回った（アプリを閉じた・別のタブへ行った）時は、自動でポーズに入る
