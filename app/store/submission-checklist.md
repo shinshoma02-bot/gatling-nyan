@@ -40,7 +40,9 @@ Apple ID でのサインインが必要なので、この環境ではやって�
 - 審査メモ（レビュアー向け）: ネット接続なしで遊べる。アカウント登録なし
 
 ## E0. 広告の準備（LevelPlay / Unity Ads。AdMob は無効）: 提出の前に、必ず確認する
-- [ ] **テスト広告から本番へ（LevelPlay）**: `js/config.js` の `CONFIG.ads.levelplay.testMode` を `false` にする（v1.3 の開発中は `true`＝Unity 公式のテスト広告。本番の ID は testMode=false の時だけ使われる）。提出の前に必ず切り替える
+- [x] **テスト広告から本番へ（LevelPlay）**: `js/config.js` の `CONFIG.ads.levelplay.testMode` は `false`（本番の既定。v1.3.0 の提出準備で切り替え済み・コード側）。開発中に Unity のテスト広告へ戻す時だけ `true` にする（戻したら必ず `false` に直す）。確認: `node tests/consent.js`
+- [x] **同意（LevelPlay の setConsent）**: 初期化の前に `CONFIG.ads.consent` の値を渡す（独自の同意 UI は作らない）。`gdprConsent: false`（CMP 未実装のため EEA 向けの既定）・`ccpaDoNotSell: false`・`coppa: false`。日本向けだけに絞るなら `gdprConsent` を変えられる（要判断：オーナーが決める）
+- [ ] **プライバシーマニフェスト（PrivacyInfo.xcprivacy）**: コード側の確認結果（2026-12-16）: アプリ側には無い。アプリ自身の Swift コードに必須理由 API（UserDefaults・ファイルの日時・端末の情報など）の利用は見当たらない（grep）。LevelPlay（IronSourceSDK 9.6.1）と Unity 系の SDK が同梱しているかは、この環境では確認できない（SDK 本体を取れないため）。Mac で Archive し、Xcode の「Generate Privacy Report」か提出時の警告で確かめる（要判断・Mac が要る）
 - [ ] **テスト広告から本番へ（AdMob・旧）**: AdMob に戻す場合だけ、`CONFIG.ads.admob` の設定を見直す（今は `admob.enabled=false`・無効）
 - [ ] AdMob 側: アプリの登録と、本番のリワード広告ユニット（ca-app-pub-9366895654732858/6603386928）が「配信可能」になっているか
 - [ ] 配信する国・地域によっては、同意の画面（EU の UMP など）が要る。今は未実装（日本向けは不要の見込み。配信地域を決めたら確認する）

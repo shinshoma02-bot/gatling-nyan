@@ -123,7 +123,7 @@ GitHub のリポジトリ `shinshoma02-bot/gatling-nyan` を開く →「Setting
 
 ## 注意（提出の前に必ず）
 
-- **テスト広告の切り替え**: `js/config.js` の `CONFIG.ads.testMode` は今 `true`（テスト広告）。審査へ出す前に `false` にする（`app/store/submission-checklist.md` の E0）。CI は切り替えない
+- **広告の本番 ID**: `js/config.js` の `CONFIG.ads.levelplay.testMode` は今 `false`（本番の ID）。開発中だけ `true` にして Unity のテスト広告を使い、戻したら `false` に直す（`app/store/submission-checklist.md` の E0）。CI は切り替えない
 - **ビルド番号**: アップロードのビルド番号は `GITHUB_RUN_NUMBER`（実行のたびに増える番号）。同じ番号は二度と上げられないので、やり直す時も番号が増えるようにする
 - **ログ**: アップロードのログには、Apple の ID や鍵の情報は出さないようにしている（鍵・p12・プロファイルのファイルは、使い終わったら消す）
 - **Xcode の版**: GitHub の Mac は、入っている Xcode を自動で一番新しく選ぶ。Capacitor 8 が求める版より古いと、ここで失敗する。その時はワークフローの Xcode の選び方を見直す

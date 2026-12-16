@@ -57,6 +57,10 @@ const Ads = {
     const p = this.plugin();
     if (!p) return;
     try { await p.requestTrackingAuthorization(); } catch (e) { /* 断られても広告は出せる（非対応の端末も同じ） */ }
+    if (this.kind() === 'levelplay') {
+      // 同意の設定は、初期化の前に渡す（LevelPlay の推奨）。失敗しても、初期化は続ける
+      try { await p.setConsent(CONFIG.ads.consent); } catch (e) { /* 同意の設定だけ失敗しても、広告は止めない */ }
+    }
     try {
       if (this.kind() === 'levelplay') {
         await p.initialize({ appKey: this.levelplayIds().appKey });

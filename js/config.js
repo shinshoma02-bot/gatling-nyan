@@ -122,16 +122,19 @@ const CONFIG = {
   // 会社は LevelPlay（Unity Ads をメディエーション）。AdMob は下の admob で無効化して残してある（使うのは1社だけ）
   ads: {
     trackingDelayMs: 1200,                                    // 起動後、タイトルが出てからATT（追跡の許可）を聞くまでの待ち時間（直後だとダイアログが出ないことがあるため）
-    // LevelPlay（使う）。testMode が true の間は Unity 公式のテスト用 ID を使う（本番の実広告は出ない）
-    // ★ 提出（リリース）の前に testMode を false にする（app/store/submission-checklist.md の E0）
+    // LevelPlay（使う）。testMode が false（本番の既定）の間は本番の App Key・広告ユニットを使う。
+    // 開発中だけ true にすると、Unity 公式のテスト用 ID（テスト広告のみ）に切り替わる。開発後は必ず false に戻す（app/store/submission-checklist.md の E0）
     levelplay: {
       enabled: true,
-      testMode: true,
+      testMode: false,
       appKey: '2a9bca485',                  // 本番の App Key
       rewardId: '4t2690s5wjwhiodz',         // 本番のリワード広告ユニット
       testAppKey: '8545d445',               // Unity 公式サンプル（iOS）の App Key（テスト広告のみ）
       testRewardId: 'qwouvdrkuwivay5q',     // 同・リワード（テスト広告のみ）
     },
+    // 同意（LevelPlay の setConsent）。初期化の前に渡す。独自の同意 UI は作らない（ここの値をそのまま渡す）
+    // gdprConsent: 同意の取得（CMP）は未実装のため false（EEA/UK/CH の人向けの既定）。日本向けだけなら、オーナーの判断で変えられる
+    consent: { gdprConsent: false, ccpaDoNotSell: false, coppa: false },   // coppa: false（対象外。子ども向けではない）
     // AdMob（旧・無効）。enabled が false の間は、初期化も広告の読み込みも一切走らない。
     // 戻す時は、admob.enabled を true にし、levelplay.enabled を false にする（両方 true なら LevelPlay が優先され、AdMob は初期化しない）
     admob: {
