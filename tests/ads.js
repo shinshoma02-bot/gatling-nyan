@@ -119,7 +119,7 @@ async function watchToPick(page) {
     const init = await page.evaluate(() => ({ prepared: __ad.prepared, track: __ad.track, order: __ad.order.join('>') }));
     check('アプリ版: ATT を聞いてから、LevelPlay を初期化して、最初の広告を読む（ATT → init の順）', init.prepared >= 1 && init.track === 1 && init.order === 'track>init', JSON.stringify(init));
     const lp = await page.evaluate(() => ({ appKey: __ad.init && __ad.init.appKey, adUnit: __ad.load && __ad.load.adUnitId, admob: __ad.admob }));
-    check('LevelPlay: テスト中は Unity 公式のテスト用 App Key・広告ユニットで初期化・読み込み（AdMob は呼ばれない）', lp.appKey === '8545d445' && lp.adUnit === 'qwouvdrkuwivay5q' && lp.admob === 0, JSON.stringify(lp));
+    check('LevelPlay: 本番の既定（testMode=false）では本番の App Key・広告ユニットで初期化・読み込み（AdMob は呼ばれない）。テスト用 ID への切り替えは tests/ads-switch.js の 3 で確認', lp.appKey === '2a9bca485' && lp.adUnit === '4t2690s5wjwhiodz' && lp.admob === 0, JSON.stringify(lp));
     await endResult(page);
     // 項目1: ボタンに、今のランの数字が出る
     const r0 = await page.evaluate(() => ({ earned: game.earned, label: (game.buttons.find((b) => b.action === 'adDouble') || {}).label || null, points: game.save.points }));

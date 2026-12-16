@@ -101,6 +101,7 @@ async function waitLoaded(page) {
     const ids = await page.evaluate(() => {
       const L = CONFIG.ads.levelplay;
       const saved = L.testMode;
+      L.testMode = true;   // 本番の既定は false なので、テスト用の ID を見る時だけ true にする
       const testIds = Ads.levelplayIds();
       L.testMode = false;
       const prodIds = Ads.levelplayIds();
