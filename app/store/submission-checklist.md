@@ -21,6 +21,7 @@ Apple Developer Program は契約・支払い済み。この一覧は「アカ�
 - [ ] **著作権の表記**（例: 「© 2026 ○○」）。名義が決まったら入れる
 - [ ] **年齢区分の回答**（App Store Connect のアンケート。内容はネズミを撃つ漫画的な表現）
 - [ ] **App のプライバシー申告**: 広告（AdMob）が入ったので、広告ID・端末情報・広告の表示と閲覧の情報を、Google に送るデータとして申告する。広告の追跡（ATT）を使うので「ユーザを追跡」にも該当させる。ゲームの記録は端末の中だけ
+- [ ] **プライバシー申告へ Unity Ads 分（Coarse Location 等）を追加**（LevelPlay 経由で Unity Ads を配信するため。申告の実作業は提出時。AdMob 分と合わせて書く）
 - [ ] **配布の国・地域**、価格（無料）
 - [ ] **実機での確認**（ノッチ側の表示、横向きの操作、音、オフライン）。Mac と実機が要る
 
@@ -38,8 +39,9 @@ Apple ID でのサインインが必要なので、この環境ではやって�
 - 課金（広告を消す）は受け口だけで未接続。商品を作って接続するまで、設定の行は「準備中」（押せない）
 - 審査メモ（レビュアー向け）: ネット接続なしで遊べる。アカウント登録なし
 
-## E0. 広告（AdMob）の準備: 提出の前に、必ず確認する
-- [ ] **テスト広告から本番へ**: `js/config.js` の `CONFIG.ads.testMode` を `false` にする（今は `true`＝テスト広告）。提出の前に必ず切り替える
+## E0. 広告の準備（LevelPlay / Unity Ads。AdMob は無効）: 提出の前に、必ず確認する
+- [ ] **テスト広告から本番へ（LevelPlay）**: `js/config.js` の `CONFIG.ads.levelplay.testMode` を `false` にする（v1.3 の開発中は `true`＝Unity 公式のテスト広告。本番の ID は testMode=false の時だけ使われる）。提出の前に必ず切り替える
+- [ ] **テスト広告から本番へ（AdMob・旧）**: AdMob に戻す場合だけ、`CONFIG.ads.admob` の設定を見直す（今は `admob.enabled=false`・無効）
 - [ ] AdMob 側: アプリの登録と、本番のリワード広告ユニット（ca-app-pub-9366895654732858/6603386928）が「配信可能」になっているか
 - [ ] 配信する国・地域によっては、同意の画面（EU の UMP など）が要る。今は未実装（日本向けは不要の見込み。配信地域を決めたら確認する）
 - [ ] Info.plist の `GADApplicationIdentifier`・`SKAdNetworkItems`（Google 公式の ID 一覧を足す）・`NSUserTrackingUsageDescription`（今は1行だけ）を、Google の iOS 設定ガイドと照らす

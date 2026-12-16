@@ -13,7 +13,8 @@
     "@capacitor-community/admob": "8.5.1",
     "@capacitor/browser": "^8.0.5",
     "@capacitor/core": "^8.6.3",
-    "@capacitor/ios": "^8.6.3"
+    "@capacitor/ios": "^8.6.3",
+    "capacitor-levelplay": "0.3.0"
   },
   "devDependencies": {
     "@capacitor/assets": "^4.0.0",

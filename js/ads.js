@@ -1,17 +1,28 @@
-// 広告（AdMob・リワードだけ）。アプリ版（iOS）でだけ動く。Web版では何もしない（ボタンも出さない）。
+// 広告（リワードだけ）。アプリ版（iOS）でだけ動く。Web版では何もしない（ボタンも出さない）。
 // 方針: プレイ中の割り込み広告・バナーは出さない。出すのは、ランの終わりに自分で選ぶリワード広告だけ。
+// 会社は LevelPlay（Unity Ads をメディエーション）。AdMob は config（admob.enabled）で無効化して残してある。
 const Ads = {
   ready: false,        // 初期化できたか
-  loaded: false,       // 次のリワード広告を読み込めているか
+  loaded: false,       // 次のリワード広告を読み込めているか（読み込みを頼んだ後の状態）
   busy: false,         // 今、広告を読み込み・表示している（二重に出さない）
-  starting: null,      // 起動時の処理（ATT の確認 → AdMob の初期化 → 最初の広告の読み込み）。一度だけ走らせる
+  starting: null,      // 起動時の処理（ATT の確認 → 初期化 → 最初の広告の読み込み）。一度だけ走らせる
   queued: false,       // 起動時の処理を予約したか
 
-  // アプリ版の AdMob プラグイン。Web版や未対応の環境では null
+  // 使う会社（config で1つだけ）: 'levelplay' か 'admob'。どちらも無効なら null。両方 true なら LevelPlay
+  kind() {
+    if (CONFIG.ads.levelplay.enabled) return 'levelplay';
+    if (CONFIG.ads.admob.enabled) return 'admob';
+    return null;
+  },
+
+  // アプリ版の広告プラグイン（使う会社の分だけ）。Web版・未対応の環境・どちらも無効なら null
   plugin() {
     const cap = window.Capacitor;
     if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) return null;
-    return (cap.Plugins && cap.Plugins.AdMob) || null;
+    const kind = this.kind();
+    if (!kind) return null;
+    const name = kind === 'levelplay' ? 'LevelPlay' : 'AdMob';
+    return (cap.Plugins && cap.Plugins[name]) || null;
   },
 
   // 広告を出せるか（アプリ版で、広告除去を買っていない）。出せないなら、おやつ2倍のボタンも出さない
@@ -36,8 +47,8 @@ const Ads = {
     }
   },
 
-  // 起動時に一度だけ走る: ① 追跡の許可（ATT）を聞く → ② 許可・拒否の結果が出てから、AdMob を初期化 → ③ 最初の広告を読んでおく
-  // ATT の結果が出る前には、AdMob の初期化も広告の読み込みもしない。失敗しても、ゲームは止めない
+  // 起動時に一度だけ走る: ① 追跡の許可（ATT）を聞く → ② 許可・拒否の結果が出てから、広告を初期化 → ③ 最初の広告を読んでおく
+  // ATT の結果が出る前には、初期化も広告の読み込みもしない（プロンプトは1本だけ。ATT は LevelPlay のプラグインで聞く）。失敗しても、ゲームは止めない
   start() {
     if (!this.starting) this.starting = this.runStart();
     return this.starting;
@@ -47,7 +58,11 @@ const Ads = {
     if (!p) return;
     try { await p.requestTrackingAuthorization(); } catch (e) { /* 断られても広告は出せる（非対応の端末も同じ） */ }
     try {
-      await p.initialize({ initializeForTesting: CONFIG.ads.testMode });
+      if (this.kind() === 'levelplay') {
+        await p.initialize({ appKey: this.levelplayIds().appKey });
+      } else {
+        await p.initialize({ initializeForTesting: CONFIG.ads.admob.testMode });
+      }
       this.ready = true;
       await this.prepare();
     } catch (e) {
@@ -60,15 +75,29 @@ const Ads = {
     const p = this.plugin();
     if (!p || !this.ready || this.busy) return;
     try {
-      await p.prepareRewardVideoAd({ adId: this.unitId(), isTesting: CONFIG.ads.testMode });
+      if (this.kind() === 'levelplay') {
+        await p.loadRewarded({ adUnitId: this.unitId() });   // 読み込みを頼むだけ（完了は表示の時に isReady で確かめる）
+      } else {
+        await p.prepareRewardVideoAd({ adId: this.unitId(), isTesting: CONFIG.ads.admob.testMode });
+      }
       this.loaded = true;
     } catch (e) {
       this.loaded = false;
     }
   },
 
+  // 広告ユニットの ID（テスト中は、テスト用の ID。本番の広告を踏まない）
   unitId() {
-    return CONFIG.ads.testMode ? CONFIG.ads.testRewardId : CONFIG.ads.rewardId;
+    if (this.kind() === 'levelplay') return this.levelplayIds().rewardId;
+    return CONFIG.ads.admob.testMode ? CONFIG.ads.admob.testRewardId : CONFIG.ads.admob.rewardId;
+  },
+
+  // LevelPlay の App Key と リワードの ID（テスト中は、Unity 公式のテスト用の ID）
+  levelplayIds() {
+    const L = CONFIG.ads.levelplay;
+    return L.testMode
+      ? { appKey: L.testAppKey, rewardId: L.testRewardId }
+      : { appKey: L.appKey, rewardId: L.rewardId };
   },
 
   // リワード広告を見る。最後まで見て報酬をもらえたら true。途中で閉じた・読めなかった・失敗は false
@@ -82,9 +111,20 @@ const Ads = {
       await this.starting;
       if (!this.loaded) await this.prepare();
       if (!this.loaded) return false;
-      const reward = await p.showRewardVideoAd();
+      let rewarded = false;
+      if (this.kind() === 'levelplay') {
+        // 表示できる状態かを確かめてから出す（まだ読み込み中なら出せず false。ボタンは残るので、もう一度押せる）
+        const { ready } = await p.isReady({ format: 'rewarded', adUnitId: this.unitId() });
+        if (ready) {
+          // 閉じるまで待つ。報酬は「視聴が完了した」時だけ rewarded が true（途中で閉じたら false）
+          const r = await p.showRewarded({ adUnitId: this.unitId() });
+          rewarded = !!(r && r.rewarded);
+        }
+      } else {
+        rewarded = !!(await p.showRewardVideoAd());
+      }
       this.loaded = false;
-      return !!reward;
+      return rewarded;
     } catch (e) {
       this.loaded = false;
       return false;
