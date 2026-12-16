@@ -126,7 +126,7 @@ const CONFIG = {
     // 開発中だけ true にすると、Unity 公式のテスト用 ID（テスト広告のみ）に切り替わる。開発後は必ず false に戻す（app/store/submission-checklist.md の E0）
     levelplay: {
       enabled: true,
-      testMode: false,
+      testMode: true,
       appKey: '2a9bca485',                  // 本番の App Key
       rewardId: '4t2690s5wjwhiodz',         // 本番のリワード広告ユニット
       testAppKey: '8545d445',               // Unity 公式サンプル（iOS）の App Key（テスト広告のみ）
