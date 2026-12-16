@@ -56,7 +56,8 @@ async function open(browser, init) {
   {
     const { page, errors } = await open(browser, nativeStub({ loadFail: true, ready: false }));
     await page.evaluate(() => Ads.start());
-    const d = await page.evaluate(() => ({ diag: Ads.diag, lines: Ads.diagLines(), got: null }));
+    // 提出用の既定は show=false（画面に出ない）。行の中身は、show=true にした時の文字で確かめる
+    const d = await page.evaluate(() => { const was = CONFIG.ads.diag.show; CONFIG.ads.diag.show = true; const lines = Ads.diagLines(); CONFIG.ads.diag.show = was; return { diag: Ads.diag, lines, got: null }; });
     check('1. 初期化は成功として残る（ATT・SDK の版）', d.diag.init === 'OK' && d.diag.att === 'authorized' && d.diag.sdk === '9.6.1', JSON.stringify(d.diag));
     check('1. 読み込みのエラーは、コードとメッセージで残る', d.diag.err.some((s) => s.includes('読込') && s.includes('509') && s.includes('No fill')), JSON.stringify(d.diag.err));
     check('1. 診断の文字に、エラーの行が出る', d.lines.some((s) => s.startsWith('エラー ') && s.includes('509')), JSON.stringify(d.lines));
@@ -108,9 +109,12 @@ async function open(browser, init) {
   {
     const { page } = await open(browser, nativeStub({ ready: false }));
     await page.evaluate(() => Ads.start());
-    const on = await page.evaluate(() => Ads.diagLines().length);
-    check('5. アプリ版・既定（オン）では、診断の行が出る', on >= 2, String(on));
-    const off = await page.evaluate(() => { CONFIG.ads.diag.show = false; const n = Ads.diagLines().length; CONFIG.ads.diag.show = true; return n; });
+    // 提出用の既定は show=false: 画面に診断の行は出ない
+    const dflt = await page.evaluate(() => ({ show: CONFIG.ads.diag.show, n: Ads.diagLines().length }));
+    check('5. 提出用の既定（show=false）では、診断の行は出ない', dflt.show === false && dflt.n === 0, JSON.stringify(dflt));
+    const on = await page.evaluate(() => { CONFIG.ads.diag.show = true; const n = Ads.diagLines().length; CONFIG.ads.diag.show = false; return n; });
+    check('5. 設定 show=true にすると、診断の行が出る（機能は残す）', on >= 2, String(on));
+    const off = await page.evaluate(() => { CONFIG.ads.diag.show = false; return Ads.diagLines().length; });
     check('5. 設定 show=false では、診断の行は出ない', off === 0, String(off));
     await page.close();
   }
