@@ -49,6 +49,10 @@ Apple ID でのサインインが必要なので、この環境ではやって�
 - [ ] Info.plist の `GADApplicationIdentifier`・`SKAdNetworkItems`（Google 公式の ID 一覧を足す）・`NSUserTrackingUsageDescription`（今は1行だけ）を、Google の iOS 設定ガイドと照らす
 - [ ] Xcode でビルドが通るか（AdMob プラグインの SPM／Pods の解決）。`npm run sync` の後に確認する
 
+- [ ] **（v1.4.0・AdMob アダプタ追加時）プライバシー申告へ AdMob 分を追加**: 提出時に、Google（AdMob）に送るデータ（広告ID・端末情報・広告の表示と閲覧）を申告へ足す。実作業は提出時
+- [ ] **（v1.4.0）プライバシーポリシーへ AdMob 記載を追加**: `privacy.html` に、Google（AdMob）が広告の配信と測定を行うこと・ATT の扱いを書く（Web版の直下。公開後に URL を確認）
+- [ ] **（v1.4.0）審査メモを Unity Ads と AdMob 併用に書き換え**: 「広告は LevelPlay のメディエーションで、Unity Ads と Google（AdMob）の競り合い」と書く。ネット接続なしで遊べる点・ATT の順番は従来どおり
+
 ## E1. 課金（広告を消す・買い切り）: 未接続
 - [ ] App Store Connect に、商品（プロダクトID `com.wadomedo.gatlingnyan.removeads`・買い切り）を作る
 - [ ] 課金の SDK（または StoreKit の薄いブリッジ）を決めて、`js/ads.js` の `Purchases.buyRemoveAds` / `restoreRemoveAds` をつなぐ。買えたら `save.adsRemoved = true`
