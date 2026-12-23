@@ -135,3 +135,29 @@ GitHub のリポジトリ `shinshoma02-bot/gatling-nyan` を開く →「Setting
 - SPM（Swift のパッケージ）の取得（GitHub からの取り寄せ）が通るか（段階1で確認済みなら、この項目は外してよい）
 - 2027年4月以降は、アップロードに iOS 27 の SDK が必要になる（今は警告だけ）
 - AdMob のフレームワーク（GoogleMobileAds など）の dSYM（デバッグ用の記号表）が無い警告が出ることがある。アップロードは止まらない
+
+## Codemagic（移行の準備・2026-12-23）
+
+- 設定: リポジトリ直下の `codemagic.yaml`（ワークフロー `gatling-nyan-ios-appstore`）。**手動実行のみ**（Start new build）。TestFlight まで（審査提出はしない）。
+- 現行の GitHub Actions（`ios-build.yml`）は残す。移行が確定するまで併存。
+- まだ実行していない（ETC の枠の様子を見てから）。
+
+### Codemagic に登録するもの（ビルドするまでに必要な一覧）
+
+| # | 何を | 名前・値 | 流用できるか |
+|---|---|---|---|
+| 1 | App Store Connect API キー（Integration） | Integration 名 `GatlingNyan-ASC`（yaml と同じ名前）。Key ID・Issuer ID・.p8 | ETC のキーが同じ Apple チーム（3Y95F95ZYQ）で、権限（Admin か App Manager）があれば流用可。無ければ新規に作る（`gatlingnyan-ci`） |
+| 2 | 配布用の証明書（Apple Distribution） | `ios_signing` で自動取得（`--create`）。上限に当たったら既存の p12 を import | 既存の GitHub Secrets（`ASC_DIST_P12_BASE64` / `ASC_DIST_P12_PASSWORD`）の p12 を使えれば流用可。Secrets の値は GitHub からは読めないので、本人が控えているものを使う |
+| 3 | プロファイル（App Store・com.wadomedo.gatlingnyan） | `ios_signing` で自動取得（`--create`） | 既存の `ASC_PROFILE_BASE64` を import しても可（証明書と組みが合うこと） |
+| 4 | バンドル ID / アプリ（App Store Connect） | com.wadomedo.gatlingnyan・v1.4.0 のアプリ | 既存（GitHub 側の提出で使用済み）。新規不要 |
+| 5 | ビルド番号の土台 | yaml の `BUILD_NUMBER_BASE`（現在 100） | **要確認**: TestFlight の最新のビルド番号を見て、それより大きくする（現在の project は 78。GitHub 側で上がっている可能性あり） |
+| 6 | 完了通知の宛先 | yaml の `CHANGE_ME_NOTIFY_EMAIL` | 要判断（個人のメールを書かない方針なら通知の項目を外す） |
+
+- Team ID（3Y95F95ZYQ）・Bundle ID（com.wadomedo.gatlingnyan）・Apple ID（6844618516）は、yaml の `vars` に入れてある（秘密ではない）。
+- 実際に登録されているかは、この準備の段階では確かめていない（Codemagic の画面は見ていない）。
+
+### 注意（初回の実行で確かめること）
+
+- Codemagic の CLI 名（`keychain initialize` / `app-store-connect fetch-signing-files` / `keychain add-certificates`）と、`$CM_ENV` の使い方は、Codemagic の文書の既定の形で書いた。初回に動かして確かめる。
+- `xcode: latest` は Capacitor 8 が求める版以上になるはず。古いと失敗するので、その時は版の数字を固定する。
+- 広告の本番 ID（`js/config.js` の `testMode: false`）は、yaml の最初の段で確認する（`testMode: true` が残っていれば止まる）。
