@@ -109,4 +109,6 @@ workflows:
       email:
         recipients:
           - "info@wadome-do.com"
-        notify: failure
+        notify:
+          success: false
+          failure: true
