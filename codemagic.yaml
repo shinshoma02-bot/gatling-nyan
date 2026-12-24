@@ -31,7 +31,7 @@ workflows:
         distribution_type: app_store
         bundle_identifier: com.wadomedo.gatlingnyan
     integrations:
-      app_store_connect: GatlingNyan-ASC   # Codemagic の Integration の名前（ETC と共有できるかは要確認）
+      app_store_connect: ETC_ASC_API_KEY   # Codemagic の Integration の名前（ETC と共有できるかは要確認）
     triggering:
       events: []               # 自動では動かさない（手動の Start new build だけ）
     scripts:
