@@ -53,7 +53,8 @@ class Maker:
             for s0, (x, y) in zip(sp, q): e = (self.X - x) ** 2 + (self.Y - y) ** 2; at = np.where(e < d, s0, at); d = np.minimum(d, e)
             fade = cv2.GaussianBlur(ss(at, *p['fade_bone']).astype(np.float32), (0, 0), 3 * self.S)
         else: fade = ss(self.Y, *p['fade'])
-        return dict(img=self.load(p['src']) * (m * fade)[..., None], bone=p['bone'], heel=p.get('heel', 0))
+        a = self.load(p['src']); solid = p.get('far_solid')      # 奥の足は胴体に隠れるので、付け根をぼかさなくてよい
+        return dict(img=a * (m * fade)[..., None], far=a * (m if solid else m * fade)[..., None], bone=p['bone'], heel=p.get('heel', 0))
 
     @staticmethod
     def bez(P, n=160):
@@ -135,6 +136,17 @@ class Maker:
         a[..., :3] *= (1 - v.get('belly_shade', .16) * rim)[..., None]      # おなかの下の陰
         return (a * keep[..., None]).astype(np.float32)
 
+    def split_belly(self, b, v):
+        """お腹を胴体から切り離す。足と一緒に曲げず、足の後ろに固定で置く（前後の足に押されて凹むのを防ぐ）"""
+        g = v.get('belly')
+        if not g: return b, None
+        m = np.zeros((self.H, self.W), np.uint8); cv2.fillPoly(m, [np.array(g['poly'], np.int32)], 255)
+        soft = lambda q: cv2.GaussianBlur(q.astype(np.float32) / 255, (0, 0), 1.5 * self.S)[..., None]
+        xs = [p[0] for p in g['poly']]; cx = (min(xs) + max(xs)) / 2; k = g.get('grow', 1.25)     # 足が離れた時に隙間が出ないよう、横へ伸ばす
+        M = np.float32([[k, 0, cx * (1 - k)], [0, 1, 0]])
+        up = int(30 * self.S); under = b * soft(cv2.dilate(m, np.ones((up, 5), np.uint8), anchor=(2, 0)))       # 上へも伸ばす（腰が浮いた時の隙間を埋める）
+        return b * (1 - soft(m)), premul_clip(cv2.warpAffine(under, M, (self.W, self.H), flags=cv2.INTER_CUBIC))
+
     def sway(self, b, ph, v):
         """しっぽをゆらし、頭を少し遅れてうなずかせる。どちらも設定が無ければ動かさない"""
         X, Y = self.X, self.Y; dx = np.zeros_like(X); dy = np.zeros_like(X)
@@ -152,7 +164,7 @@ class Maker:
         far = np.array(self.c.get('far_shade', [.77, .79, .84])[::-1], np.float32)   # 奥の足: 少し暗く、ほんの少し青く
         for name, v in self.c['variants'].items():
             if only and name != only: continue
-            B = self.body(v); pts = {k: [] for k in v.get('track', {})}
+            B, belly = self.split_belly(self.body(v), v); pts = {k: [] for k in v.get('track', {})}
             for i in range(N):
                 ph = i / N; bob = v.get('bob', 0) * np.cos(4 * np.pi * ph)      # 足が着く時に沈み、入れ替わる時に浮く
                 im = np.zeros((self.H, self.W, 4), np.float32)
@@ -160,11 +172,12 @@ class Maker:
                     nonlocal im
                     for leg in v['legs']:
                         if bool(leg.get('far')) != is_far: continue
-                        p = self.parts[leg['part']]; l = self.warp(p['img'], p['bone'], self.leg_pose(leg, ph + leg['phase'], v, bob))
+                        p = self.parts[leg['part']]; l = self.warp(p['far' if is_far else 'img'], p['bone'], self.leg_pose(leg, ph + leg['phase'], v, bob))
                         if is_far: l[..., :3] *= far
                         im = over(im, l)
                 draw(True)
                 M = np.float32([[1, 0, 0], [0, 1, bob]])
+                if belly is not None: im = over(im, np.clip(cv2.warpAffine(belly, M, (self.W, self.H), flags=cv2.INTER_LINEAR), 0, 1))
                 im = over(im, np.clip(cv2.warpAffine(self.sway(self.flex(B, ph, v), ph, v), M, (self.W, self.H), flags=cv2.INTER_LINEAR), 0, 1))
                 draw(False)
                 al = im[..., 3:]; o = im.copy(); o[..., :3] = np.where(al > 1e-3, im[..., :3] / np.maximum(al, 1e-3), 0)

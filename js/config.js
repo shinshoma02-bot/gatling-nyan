@@ -254,11 +254,11 @@ const CONFIG = {
     },
     // v1.1: タヌキ（強い敵）。速くて硬く、倒すとスコアが大きい。出るのはステージの出現表に入っている所だけ（今は雨の公園）
     // 体力はネズミの5倍・速さはネズミの1.8倍（猫の歩く速さより速い）。ノックバックなし
-    // 絵は assets/tanuki.png（静止画1枚）。歩行コマが無いので、ART.mouseWalk に無い＝静止画のまま描かれる
+    // 絵は assets/tanuki.png（静止画）と assets/tanuki-walk-1〜8.png（歩行コマ）
     tanuki: {
       name: 'タヌキ', hp: 20 * 5, speed: 90 * 1.8, radius: 18,
       art: 'tanuki',
-      walkFps: 14,                 // 歩行コマを足した時のコマ送り（毎秒）。今は使われない
+      walkFps: 20,                 // 歩行コマ送り（毎秒）。8コマで1周 0.4秒。速く走るので、足が見える範囲で速めにする
       contactDamage: 12, contactCooldown: 0.5,
       score: 400,                  // 倒したときのスコア（ふつうの敵は score.kill の 10）
     },

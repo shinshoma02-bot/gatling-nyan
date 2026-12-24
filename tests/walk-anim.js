@@ -84,9 +84,11 @@ function check(name, ok, detail = '') {
   const imgs = await page.evaluate(() => ({
     tired: WALKT_IMAGES.map((im) => [im.complete, im.naturalWidth, im.naturalHeight]),
     cap: ART.mouseWalk.captain.map((im) => [im.complete, im.naturalWidth, im.naturalHeight]),
+    tanuki: ART.mouseWalk[CONFIG.enemies.tanuki.art].map((im) => [im.complete, im.naturalWidth, im.naturalHeight]),
   }));
   check('ヘトヘト歩行の画像 8 枚が読める（480×480）', imgs.tired.length === 8 && imgs.tired.every(([d, w, h]) => d && w === 480 && h === 480), JSON.stringify(imgs.tired));
   check('隊長の歩行画像 4 枚が読める（480×480）', imgs.cap.length === 4 && imgs.cap.every(([d, w, h]) => d && w === 480 && h === 480), JSON.stringify(imgs.cap));
+  check('タヌキの歩行画像 8 枚が読める（480×480）', imgs.tanuki.length === 8 && imgs.tanuki.every(([d, w, h]) => d && w === 480 && h === 480), JSON.stringify(imgs.tanuki));
   check('エラーなし', errors.length === 0, errors.join(' | '));
   await browser.close();
   console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILED`);

@@ -24,14 +24,15 @@ const ART = {
     fast: artImage('assets/mouse-fast.png'),
     big: artImage('assets/mouse-big.png'),
     captain: artImage('assets/mouse-captain.png'),
-    tanuki: artImage('assets/tanuki.png'),         // v1.1: タヌキ（480×480・左向き）。歩行コマは無い＝静止画1枚のまま描く
+    tanuki: artImage('assets/tanuki.png'),         // v1.1: タヌキ（480×480・左向き）。歩行コマは下の mouseWalk
   },
-  // ネズミの歩行コマ（480×480・左向き・接地点は静止画と同じ）。隊長は歩行コマなし＝静止画のまま
+  // ネズミの歩行コマ（480×480・左向き・接地点は静止画と同じ）
   mouseWalk: {
     normal: [1, 2, 3, 4].map((i) => artImage(`assets/mouse-normal-walk-${i}.png`)),
     fast: [1, 2, 3, 4].map((i) => artImage(`assets/mouse-fast-walk-${i}.png`)),
     big: [1, 2, 3, 4].map((i) => artImage(`assets/mouse-big-walk-${i}.png`)),
     captain: [1, 2, 3, 4].map((i) => artImage(`assets/mouse-captain-walk-${i}.png`)),   // 480×480・静止画と同じ大きさ・接地点
+    tanuki: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => artImage(`assets/tanuki-walk-${i}.png`)),   // 静止画から作った8コマ（.claude/skills/sprite-walk-cycle/examples/tanuki）
   },
   boss: artImage('assets/boss-vacuum.png'),         // 640×640・真上から見た円盤
   crow: (CONFIG.art.crow || []).map((src) => artImage(src)),  // カラスの羽ばたき2コマ（CONFIG.art で指定。影はコード描画のまま）
