@@ -50,36 +50,11 @@ workflows:
           echo 'public let isCapacitorApp = true' > ios/App/CapApp-SPM/Sources/CapApp-SPM/CapApp-SPM.swift
           npm run sync
 
-      - name: 鍵の形式の診断2（一時的。値は出さず形だけ）
-        script: |
-          V="$APP_STORE_CONNECT_PRIVATE_KEY"
-          if [ -f "$V" ]; then echo 'VALUE_IS_FILE=yes'; else echo 'VALUE_IS_FILE=no'; fi
-          case "$V" in /*) echo 'VALUE_STARTS_SLASH=yes';; *) echo 'VALUE_STARTS_SLASH=no';; esac
-          case "$V" in *.p8) echo 'VALUE_ENDS_P8=yes';; *) echo 'VALUE_ENDS_P8=no';; esac
-          case "$V" in */*) echo 'VALUE_HAS_SLASH=yes';; *) echo 'VALUE_HAS_SLASH=no';; esac
-          case "$V" in *' '*) echo 'VALUE_HAS_SPACE=yes';; *) echo 'VALUE_HAS_SPACE=no';; esac
-          ls -la "$HOME/.appstoreconnect/private_keys" 2>/dev/null || echo 'KEYDIR_MISSING'
-          for f in "$HOME/.appstoreconnect/private_keys"/*; do
-            [ -f "$f" ] || continue
-            echo "PREEXIST_FILE=$(basename "$f") SIZE=$(wc -c < "$f")"
-            if grep -q 'BEGIN PRIVATE KEY' "$f"; then echo 'PREEXIST_HAS_BEGIN=yes'; else echo 'PREEXIST_HAS_BEGIN=no'; fi
-          done
-          if [ -n "$APP_STORE_CONNECT_PRIVATE_KEY_PATH" ]; then echo 'PK_PATH_VAR_PRESENT=yes'; else echo 'PK_PATH_VAR_PRESENT=no'; fi
-
       - name: 署名の準備（証明書とプロファイルを Codemagic の鍵の束へ入れる）
         script: |
           keychain initialize
-          # App Store Connect の API キー（Integration の中身）を、Apple の既定の場所へ置く（終わったら消す手順は Codemagic の鍵が一時的なもの）
-          mkdir -p "$HOME/.appstoreconnect/private_keys"
-          KEY_FILE="$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8"
-          printf '%b' "$APP_STORE_CONNECT_PRIVATE_KEY" > "$KEY_FILE.raw"
-          if grep -q 'BEGIN PRIVATE KEY' "$KEY_FILE.raw"; then
-            mv "$KEY_FILE.raw" "$KEY_FILE"
-          else
-            { echo '-----BEGIN PRIVATE KEY-----'; tr -d '[:space:]' < "$KEY_FILE.raw" | fold -w 64; echo '-----END PRIVATE KEY-----'; } > "$KEY_FILE"
-            rm -f "$KEY_FILE.raw"
-          fi
-          export APP_STORE_CONNECT_PRIVATE_KEY="@file:$KEY_FILE"
+          # API キーの実ファイルは Codemagic が $HOME/.appstoreconnect/private_keys/ へ配置済み。
+          # 環境変数 APP_STORE_CONNECT_PRIVATE_KEY は鍵の中身ではなく参照文字列なので、ファイルへ書き出して上書きしないこと
           openssl genrsa -out "$CM_BUILD_DIR/cert_key.pem" 2048 2>/dev/null
           app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --certificate-key="@file:$CM_BUILD_DIR/cert_key.pem" --create
           keychain add-certificates
