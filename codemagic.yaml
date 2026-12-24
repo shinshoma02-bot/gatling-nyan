@@ -27,9 +27,7 @@ workflows:
         # アップロードのビルド番号 = BUILD_NUMBER_BASE + Codemagic の BUILD_NUMBER。
         # 提出済みの最大（現在の project は 78）より大きくなる数にする。要判断（下の注意）
         BUILD_NUMBER_BASE: "200"
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.wadomedo.gatlingnyan
+      # ios_signing は指定しない（署名は scripts 側で fetch-signing-files --create して手動で行うため。指定すると登録済みプロファイルが無い段階で開始時チェックに落ちる）
     integrations:
       app_store_connect: ETC_ASC_API_KEY   # Codemagic の Integration の名前（ETC と共有できるかは要確認）
     triggering:
