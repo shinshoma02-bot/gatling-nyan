@@ -1,4 +1,16 @@
 // 絵素材の読み込みと描き方（敵・ボス・おやつ・ステージ）
+// 古い iOS（15系）には角丸の四角 roundRect が無いので、同じ形を arcTo で描いて補う（最初に読まれるこのファイルに置く）
+if (!CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function roundRect(x, y, w, h, radius = 0) {
+    const r = Math.max(0, Math.min(radius, w / 2, h / 2));
+    this.moveTo(x + r, y);
+    this.arcTo(x + w, y, x + w, y + h, r);
+    this.arcTo(x + w, y + h, x, y + h, r);
+    this.arcTo(x, y + h, x, y, r);
+    this.arcTo(x, y, x + w, y, r);
+    this.closePath();
+  };
+}
 // 絵は「絵の中の anchor の点」を、ゲーム上の位置 (x, y) に合わせて描く
 function artImage(src) {
   const img = new Image();
@@ -55,8 +67,12 @@ function drawArt(ctx, img, x, y, size, anchor, opt = {}) {
   ctx.save();
   ctx.translate(x, y);
   if (opt.flip) ctx.scale(-1, 1);
-  if (opt.filter) ctx.filter = opt.filter;
-  ctx.drawImage(img, -anchor.x * k, -anchor.y * k, w, h);
+  let src = img;
+  if (opt.filter) {
+    if (CANVAS_FILTER_OK) ctx.filter = opt.filter;
+    else src = tintedArt(img, opt.filter);
+  }
+  ctx.drawImage(src, -anchor.x * k, -anchor.y * k, w, h);
   ctx.restore();
   return true;
 }
@@ -65,3 +81,33 @@ function drawArt(ctx, img, x, y, size, anchor, opt = {}) {
 const ART_FLASH = 'brightness(2.2)';
 const ART_CHARGE = 'sepia(1) saturate(5) hue-rotate(-50deg) brightness(0.95)';
 const ART_RAGE = 'sepia(1) saturate(8) hue-rotate(-45deg) brightness(0.85)';   // 第2フェーズの脈打ちの赤
+
+// ctx.filter は iPhone（Safari）では使えない。その時は、絵の形のまま色を重ねた絵を作って代わりに描く
+const CANVAS_FILTER_OK = 'filter' in CanvasRenderingContext2D.prototype;
+const ART_TINTS = {
+  [ART_FLASH]: 'rgba(255,255,255,0.6)',
+  [ART_CHARGE]: 'rgba(255,70,40,0.5)',
+  [ART_RAGE]: 'rgba(255,20,20,0.6)',
+};
+const TINT_MAX_PX = 320;          // 作る絵の一辺の上限（光るのは一瞬なので、小さめにしてメモリを節約）
+const tintCache = new Map();      // 絵 → { フィルタ名: 作った絵 }（一度作ったら使い回す）
+
+function tintedArt(img, filter) {
+  const color = ART_TINTS[filter];
+  if (!color) return img;         // 知らない指定は、色を変えずに描く
+  let made = tintCache.get(img);
+  if (!made) { made = {}; tintCache.set(img, made); }
+  if (!made[filter]) {
+    const k = Math.min(1, TINT_MAX_PX / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k);
+    c.height = Math.round(img.naturalHeight * k);
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'source-atop';   // 絵のある所だけに色を重ねる
+    g.fillStyle = color;
+    g.fillRect(0, 0, c.width, c.height);
+    made[filter] = c;
+  }
+  return made[filter];
+}

@@ -841,6 +841,7 @@ function frame(now) {
     game.chooseUpgrade(game.levelUp.pressI);
   }
   render();
+  Ads.drawNotice(ctx, screenW, screenH);   // 広告を用意できない時などの短い文（アプリ版で広告を押した時だけ）
   Ads.drawDiag(ctx, screenW, screenH);   // アプリ版の診断表示（CONFIG.ads.diag.show が true の時だけ。Web版では何も出ない）
   requestAnimationFrame(frame);
 }

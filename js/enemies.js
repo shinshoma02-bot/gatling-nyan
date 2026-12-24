@@ -546,14 +546,30 @@ class EnemyManager {
 
   // プレイヤーから一定距離の、家具の外・部屋の中に出す
   placeNear(player, stage, minD, maxD, radius) {
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 24; i++) {
       const a = Math.random() * Math.PI * 2;
       const d = minD + Math.random() * (maxD - minD);
       const p = { x: player.x + Math.cos(a) * d, y: player.y + Math.sin(a) * d, radius };
       stage.clampToPlayable(p);
+      // 壁際では、部屋の中へ戻した時に猫のすぐそばへ来ることがあるので、距離も確かめ直す
+      if (Math.hypot(p.x - player.x, p.y - player.y) < minD) continue;
       if (!stage.overlapsObstacle(p)) return p;
     }
-    return null;
+    // くじ運が悪くて決まらない時は、部屋を格子で調べて、必ず場所を決める（ボス・隊長が出ないことを防ぐ）
+    // minD 以上離れた中で一番近い所。無ければ、一番遠い所
+    const b = stage.bounds;
+    let best = null;
+    let bestScore = Infinity;
+    for (let y = b.y0 + radius; y <= b.y1 - radius; y += 40) {
+      for (let x = b.x0 + radius; x <= b.x1 - radius; x += 40) {
+        const p = { x, y, radius };
+        if (stage.overlapsObstacle(p)) continue;
+        const d = Math.hypot(x - player.x, y - player.y);
+        const score = d >= minD ? d : 1e6 - d;
+        if (score < bestScore) { bestScore = score; best = p; }
+      }
+    }
+    return best;
   }
 
   spawn(kind, player, stage, t) {

@@ -1,12 +1,18 @@
 // 広告（リワードだけ）。アプリ版（iOS）でだけ動く。Web版では何もしない（ボタンも出さない）。
 // 方針: プレイ中の割り込み広告・バナーは出さない。出すのは、ランの終わりに自分で選ぶリワード広告だけ。
-// 会社は LevelPlay（Unity Ads をメディエーション）。AdMob は config（admob.enabled）で無効化して残してある。
+// 会社は LevelPlay（Unity Ads と AdMob をメディエーション）。AdMob を直接使う経路は config（admob.enabled）で無効化して残してある。
 const Ads = {
   ready: false,        // 初期化できたか
   loaded: false,       // 次のリワード広告を読み込めているか（読み込みを頼んだ後の状態）
   busy: false,         // 今、広告を読み込み・表示している（二重に出さない）
   starting: null,      // 起動時の処理（ATT の確認 → 初期化 → 最初の広告の読み込み）。一度だけ走らせる
   queued: false,       // 起動時の処理を予約したか
+  booted: false,       // ATT の確認まで済んだか（これより前には、初期化も読み込みもしない）
+  initing: null,       // 初期化の途中（同時に2回走らせない）
+  requestedAt: 0,      // 最後に読み込みを頼んだ時刻（ms）
+  retryTimer: null,    // 裏でのやり直しの予約
+  retryCount: 0,       // 続けて失敗した回数（やり直しの間隔を空けるため）
+  notice: null,        // 画面の下の短い文 { text, until }
   // 診断（診断表示にだけ使う）: ATT の結果・初期化の成否・直近のエラー（コードとメッセージ）・通知・直前のリワードの結果。広告の動きには使わない
   diag: { att: '-', init: '-', sdk: '', err: [], ev: [], last: '-' },
 
@@ -36,6 +42,11 @@ const Ads = {
   startWhenReady() {
     if (this.queued) return;
     this.queued = true;
+    if (this.plugin()) {
+      // 電波が戻った時・アプリに戻った時に、失敗していた広告をやり直す
+      window.addEventListener('online', () => this.retry());
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.retry(); });
+    }
     const go = () => setTimeout(() => this.start(), CONFIG.ads.trackingDelayMs);
     if (document.visibilityState === 'visible') {
       requestAnimationFrame(go);   // 最初の画面を描いた後
@@ -68,6 +79,20 @@ const Ads = {
       // 同意の設定は、初期化の前に渡す（LevelPlay の推奨）。失敗しても、初期化は続ける
       try { await p.setConsent(CONFIG.ads.consent); } catch (e) { this.note('同意', e); /* 同意の設定だけ失敗しても、広告は止めない */ }
     }
+    this.booted = true;     // ATT の確認が済んだ。ここから先は、失敗しても何度でもやり直せる
+    if (await this.init()) await this.prepare();
+    if (!this.loaded) this.scheduleRetry();
+  },
+
+  // 広告の初期化。圏外などで失敗しても、もう一度呼べばやり直せる（同時に呼ばれたら、同じ1回を待つ）
+  init() {
+    if (this.ready) return Promise.resolve(true);
+    if (!this.initing) this.initing = this.runInit().finally(() => { this.initing = null; });
+    return this.initing;
+  },
+  async runInit() {
+    const p = this.plugin();
+    if (!p) return false;
     try {
       if (this.kind() === 'levelplay') {
         const r = await p.initialize({ appKey: this.levelplayIds().appKey });
@@ -77,12 +102,82 @@ const Ads = {
       }
       this.ready = true;
       this.diag.init = 'OK';
-      await this.prepare();
     } catch (e) {
       this.ready = false;
       this.diag.init = 'NG';
       this.note('初期化', e);
     }
+    return this.ready;
+  },
+
+  // 裏でのやり直し: 初期化か読み込みに失敗していたら、もう一度試す（電波が戻った時・アプリに戻った時・一定時間の後）
+  async retry() {
+    if (!this.booted || !this.plugin() || (this.ready && this.loaded)) return;
+    if (this.busy) { this.scheduleRetry(); return; }
+    if (await this.init() && !this.busy && !this.loaded) {
+      // もう表示できる広告を持っているなら、重ねて頼まない
+      if (await this.adReady().catch(() => false)) this.loaded = true;
+      else await this.prepare();
+    }
+    if (!this.loaded) this.scheduleRetry();
+  },
+  // 失敗が続く間は、間隔を2倍ずつ空ける（上限あり）。予約は同時に1つだけ
+  scheduleRetry() {
+    if (this.retryTimer) return;
+    const R = CONFIG.ads.retry;
+    const ms = Math.min(R.maxMs, R.firstMs * Math.pow(2, this.retryCount));
+    this.retryCount += 1;
+    this.retryTimer = setTimeout(() => { this.retryTimer = null; this.retry(); }, ms);
+  },
+
+  // LevelPlay の広告が、今すぐ表示できるか
+  async adReady() {
+    if (this.kind() !== 'levelplay') return this.loaded;
+    const r = await this.plugin().isReady({ format: 'rewarded', adUnitId: this.unitId() });
+    return !!(r && r.ready);
+  },
+
+  // 表示できる広告を用意する（無ければ読み込んで、少し待つ）。用意できたら true
+  async ensureLoaded() {
+    const R = CONFIG.ads.retry;
+    if (this.kind() !== 'levelplay') {
+      if (!this.loaded) await this.load();
+      return this.loaded;
+    }
+    if (await this.adReady()) return true;
+    // ずっと前に頼んだのに出せない（期限切れなど）なら、頼み直す。頼んだばかりなら、そのまま待つ
+    if (this.loaded && Date.now() - this.requestedAt > R.staleMs) this.loaded = false;
+    if (!this.loaded) await this.load();
+    const until = Date.now() + R.waitMs;
+    while (this.loaded && Date.now() < until) {      // 失敗の通知が来たら loaded が false になる
+      if (await this.adReady()) return true;
+      await new Promise((r) => setTimeout(r, R.pollMs));
+    }
+    return false;
+  },
+
+  // 画面の下に短い文を出す（ms の間）。広告を押したのに出せない時の「無反応」をなくす
+  say(text, ms) {
+    this.notice = { text, until: performance.now() + ms };
+  },
+  drawNotice(ctx, w, h) {
+    const n = this.notice;
+    if (!n || performance.now() > n.until) return;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.font = `${FONT_BODY} 14px ${FONT_STACK}`;
+    const bw = Math.min(w - 16, ctx.measureText(n.text).width + 32);
+    ctx.fillStyle = 'rgba(12,10,28,0.94)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath();
+    ctx.roundRect((w - bw) / 2, h - 50, bw, 36, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffe9a8';
+    ctx.fillText(n.text, w / 2, h - 32, bw - 16);
+    ctx.restore();
   },
 
   // 診断: エラーを残す（コードとメッセージを、直近4件まで）。広告の流れは変えない
@@ -93,11 +188,14 @@ const Ads = {
     this.diag.err = [text, ...this.diag.err].slice(0, 4);
   },
 
-  // 診断: LevelPlay からの通知（読み込み・表示・閉じた・報酬）を残す。失敗の通知は、エラーとして残す
+  // LevelPlay からの通知（読み込み・表示・閉じた・報酬）を受ける。読み込みの成否を loaded に写し、診断にも残す
   listen(p) {
     for (const name of ['loaded', 'loadFailed', 'displayed', 'displayFailed', 'closed', 'rewarded']) {
       try {
         Promise.resolve(p.addListener(name, (d) => {
+          const rewardedAd = !d || !d.format || d.format === 'rewarded';
+          if (name === 'loadFailed' && rewardedAd) { this.loaded = false; this.scheduleRetry(); }   // 読めていないので、後でやり直す
+          if (name === 'loaded' && rewardedAd) { this.loaded = true; this.retryCount = 0; }
           if (name === 'loadFailed' || name === 'displayFailed') this.note(name, d && d.error);
           else this.diag.ev = [name, ...this.diag.ev].slice(0, 4);
         })).catch((e) => this.note('通知の登録', e));
@@ -150,15 +248,20 @@ const Ads = {
 
   // 次のリワード広告を読み込む（表示の後にも呼ぶ）
   async prepare() {
+    if (this.busy) return;
+    await this.load();
+  },
+  async load() {
     const p = this.plugin();
-    if (!p || !this.ready || this.busy) return;
+    if (!p || !this.ready) return;
     try {
+      this.requestedAt = Date.now();
+      this.loaded = true;   // 先に立てる（頼んだ直後に「失敗」の通知が来ても、上書きしない）
       if (this.kind() === 'levelplay') {
         await p.loadRewarded({ adUnitId: this.unitId() });   // 読み込みを頼むだけ（完了は表示の時に isReady で確かめる）
       } else {
         await p.prepareRewardVideoAd({ adId: this.unitId(), isTesting: CONFIG.ads.admob.testMode });
       }
-      this.loaded = true;
     } catch (e) {
       this.loaded = false;
       this.note('読込', e);
@@ -180,31 +283,39 @@ const Ads = {
   },
 
   // リワード広告を見る。最後まで見て報酬をもらえたら true。途中で閉じた・読めなかった・失敗は false
-  async showReward() {
+  // stillOk: 表示の直前に確かめる条件。用意を待つ間に画面が変わっていたら（プレイを始めたなど）、広告を出さない
+  async showReward(stillOk = () => true) {
     const p = this.plugin();
     if (!p) { this.diag.last = 'プラグインなし'; return false; }
     if (this.busy) { this.diag.last = '読込・表示の途中'; return false; }
     this.busy = true;
-    let why = '';   // 診断: 結果の理由（画面の表示だけに使う）
+    const R = CONFIG.ads.retry;
+    let why = '';        // 診断: 結果の理由
+    let failed = false;  // 広告を出せなかった（途中で閉じた時は含めない）
     try {
-      // 起動時の処理（ATT の確認と初期化）が終わるまで待つ。ATT の前には広告を出さない
-      if (!this.starting) this.start();
-      await this.starting;
-      if (!this.loaded) await this.prepare();
-      if (!this.loaded) { why = '未読込（初期化か読込が失敗）'; return false; }
+      this.say('広告を準備しています…', R.prepMs);
+      // 起動時の処理（ATT の確認）が終わるまで待つ。初期化に失敗していたら、ここでやり直す
+      // 圏外で返事が来ないことがあるので、待つ時間には上限を付ける
+      const prep = (async () => {
+        await this.start();
+        return (await this.init()) && (await this.ensureLoaded());
+      })();
+      prep.catch(() => {});   // 時間切れの後に失敗しても、エラーを散らさない
+      const ok = await Promise.race([prep, new Promise((r) => setTimeout(() => r(false), R.prepMs))]);
+      if (!ok) {
+        failed = true;
+        why = this.ready && this.loaded ? '準備できず（isReady=false）' : '未読込（初期化か読込が失敗）';
+        return false;
+      }
+      if (!stillOk()) { why = '画面が変わったので中止'; return false; }
       let rewarded = false;
+      this.notice = null;
       if (this.kind() === 'levelplay') {
-        // 表示できる状態かを確かめてから出す（まだ読み込み中なら出せず false。ボタンは残るので、もう一度押せる）
-        const { ready } = await p.isReady({ format: 'rewarded', adUnitId: this.unitId() });
-        if (ready) {
-          // 閉じるまで待つ。報酬は「視聴が完了した」時だけ rewarded が true（途中で閉じたら false）
-          const r = await p.showRewarded({ adUnitId: this.unitId() });
-          rewarded = !!(r && r.rewarded);
-          if (r && r.error) this.note('表示', r.error);
-          why = rewarded ? '報酬あり' : (r && r.error ? '表示エラー' : '途中で閉じた');
-        } else {
-          why = '準備できず（isReady=false）';
-        }
+        // 閉じるまで待つ。報酬は「視聴が完了した」時だけ rewarded が true（途中で閉じたら false）
+        const r = await p.showRewarded({ adUnitId: this.unitId() });
+        rewarded = !!(r && r.rewarded);
+        if (r && r.error) { this.note('表示', r.error); failed = !rewarded; }
+        why = rewarded ? '報酬あり' : (r && r.error ? '表示エラー' : '途中で閉じた');
       } else {
         rewarded = !!(await p.showRewardVideoAd());
         why = rewarded ? '報酬あり' : '報酬なし';
@@ -215,11 +326,14 @@ const Ads = {
       this.loaded = false;
       this.note('表示', e);
       why = '例外';
+      failed = true;
       return false;
     } finally {
       this.busy = false;
       this.diag.last = why || '-';
-      this.prepare();   // 次の広告を先に読んでおく
+      this.notice = null;
+      if (failed && stillOk()) this.say('広告を用意できませんでした。少し待ってから、もう一度押してください', R.noticeMs);
+      if (!this.loaded) this.retry();   // 次の広告を先に読んでおく（失敗していたら、やり直しも予約される）
     }
   },
 };
@@ -308,7 +422,7 @@ async function watchResultAd() {
   if (!resultAdOffer() || game.doubling) return;
   game.doubling = true;
   const run = game.runId;
-  const ok = await Ads.showReward();
+  const ok = await Ads.showReward(() => run === game.runId && (game.screen === 'over' || game.screen === 'clear'));
   game.doubling = false;
   if (!ok || run !== game.runId || game.adWatched || game.doubled) return;
   game.adWatched = true;
@@ -382,7 +496,7 @@ async function watchRevive() {
   if (game.screen !== 'revive' || game.reviving || game.revivedThisRun) return;
   game.reviving = true;
   const run = game.runId;
-  const ok = await Ads.showReward();
+  const ok = await Ads.showReward(() => run === game.runId && game.screen === 'revive');
   game.reviving = false;
   if (!ok || run !== game.runId || game.screen !== 'revive' || game.revivedThisRun) return;
   const p = game.player;
@@ -404,7 +518,7 @@ async function watchDaily() {
   if (!dailyClaimable() || game.dailyBusy) return;
   game.dailyBusy = true;
   const run = dayKey();
-  const ok = await Ads.showReward();
+  const ok = await Ads.showReward(() => game.screen === 'title');
   game.dailyBusy = false;
   if (!ok || game.save.dailyDate === run) return;   // 途中で閉じた・もう受け取った後は付けない
   game.save.dailyDate = run;

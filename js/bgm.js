@@ -43,22 +43,43 @@ const Bgm = {
     return { start: start / rate, end: end / rate };
   },
 
+  // OGG（Vorbis）を鳴らせる端末か
+  canOgg() {
+    try { return new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== ''; } catch (e) { return true; }
+  },
+
+  // 1つのファイルを読む。altLoop（サンプル数）があれば、それをループ位置に使う（無ければ OGG の中から読む）
+  async fetchTrack(url, altLoop) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(url);
+    const buf = await r.arrayBuffer();
+    const loop = altLoop
+      ? { start: altLoop[0] / 44100, end: altLoop[1] / 44100 }
+      : this.parseLoop(new Uint8Array(buf.slice(0)));
+    const audio = await Sound.ac.decodeAudioData(buf);
+    return { buffer: audio, loopStart: loop ? loop.start : 0, loopEnd: loop ? loop.end : audio.duration };
+  },
+
   // 曲を読み込む（一度読んだら使い回す）
   load(name) {
     if (name in this.cache) return Promise.resolve(this.cache[name]);
     if (this.loading[name]) return this.loading[name];
     // 「file://」（ファイルを直接開いた時）は音源を読めないので、読みに行かず無音にする
     if (location.protocol === 'file:') { this.cache[name] = null; return Promise.resolve(null); }
-    const url = CONFIG.bgm[name].url;
-    this.loading[name] = fetch(url)
-      .then((r) => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); })
-      .then(async (buf) => {
-        const loop = this.parseLoop(new Uint8Array(buf.slice(0)));
-        const audio = await Sound.ac.decodeAudioData(buf);
-        this.cache[name] = { buffer: audio, loopStart: loop ? loop.start : 0, loopEnd: loop ? loop.end : audio.duration };
-        return this.cache[name];
-      })
-      .catch(() => { this.cache[name] = null; return null; });   // 読めなければ無音
+    const C = CONFIG.bgm[name];
+    // OGG を鳴らせない端末では MP3 を使う。判定が外れることもあるので、片方が失敗したら、もう片方も試す
+    const order = C.alt ? (this.canOgg() ? [C.url, C.alt] : [C.alt, C.url]) : [C.url];
+    this.loading[name] = (async () => {
+      let track = null;          // どちらも読めなければ無音
+      for (const url of order) {
+        try {
+          track = await this.fetchTrack(url, url === C.alt ? C.altLoop : null);
+          break;
+        } catch (e) { /* 次の候補へ */ }
+      }
+      this.cache[name] = track;
+      return track;
+    })();
     return this.loading[name];
   },
 

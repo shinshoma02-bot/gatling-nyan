@@ -122,6 +122,16 @@ const CONFIG = {
   // 会社は LevelPlay（Unity Ads をメディエーション）。AdMob は下の admob で無効化して残してある（使うのは1社だけ）
   ads: {
     trackingDelayMs: 1200,                                    // 起動後、タイトルが出てからATT（追跡の許可）を聞くまでの待ち時間（直後だとダイアログが出ないことがあるため）
+    // 広告を用意できなかった時のやり直し（ms）。電波が戻った時・アプリに戻った時にも、すぐ試す
+    retry: {
+      firstMs: 30000,      // 裏でのやり直しの、最初の間隔（失敗が続くと2倍ずつ）
+      maxMs: 300000,      // 間隔の上限
+      staleMs: 60000,     // 頼んでからこれだけ経っても出せない広告は、読み直す
+      waitMs: 5000,       // ボタンを押した後、読み込みを待つ上限
+      pollMs: 250,        // 待つ間の確認の間隔
+      prepMs: 8000,       // 初期化も含めた、待つ上限
+      noticeMs: 3500,     // 「用意できませんでした」を出す時間
+    },
     // LevelPlay（使う）。testMode が false（本番の既定）の間は本番の App Key・広告ユニットを使う。
     // 開発中だけ true にすると、Unity 公式のテスト用 ID（テスト広告のみ）に切り替わる。開発後は必ず false に戻す（app/store/submission-checklist.md の E0）
     levelplay: {
@@ -570,14 +580,16 @@ const CONFIG = {
   },
 
   // BGM（曲のファイルと、効果音に対する音量）。曲を替えるときは url と name を書き換えるだけ
+  // alt: OGG を鳴らせない端末（iOS 18.4 より前など）用の MP3。altLoop は、その中のループ位置（44100Hz のサンプル数）
+  // MP3 は、ループの終わりの後ろにループの頭の2秒を継ぎ足して作ってある。頭に短い無音が入っても途切れないよう、始まりも終わりも 0.5秒（22050）後ろへずらす
   bgm: {
     volume: 0.1,          // 全体の音量（効果音より下。聴いて調整する値）
     fadeSec: 0.8,         // 曲の切り替えのフェード（秒）
     credit: 'BGM: MusMus', // タイトル画面の隅の表記（利用条件）
-    main: { url: 'assets/bgm/battle-main.ogg', name: 'イクスゲイナー' },        // 通常戦闘（MusMus・BGM-170）
-    boss: { url: 'assets/bgm/battle-boss.ogg', name: 'Edge of the galaxy' },   // ボス戦（MusMus・BGM-045）
-    title: { url: 'assets/bgm/title.ogg', name: 'Sonorously Box' },   // タイトル画面（MusMus）
-    result: { url: 'assets/bgm/result.ogg', name: 'Stardrops' },     // リザルト画面（クリア・ゲームオーバー。MusMus）
+    main: { url: 'assets/bgm/battle-main.ogg', alt: 'assets/bgm/battle-main.mp3', altLoop: [663639 + 22050, 8540173 + 22050], name: 'イクスゲイナー' },        // 通常戦闘（MusMus・BGM-170）
+    boss: { url: 'assets/bgm/battle-boss.ogg', alt: 'assets/bgm/battle-boss.mp3', altLoop: [0 + 22050, 4360320 + 22050], name: 'Edge of the galaxy' },   // ボス戦（MusMus・BGM-045）
+    title: { url: 'assets/bgm/title.ogg', alt: 'assets/bgm/title.mp3', altLoop: [35286 + 22050, 2843093 + 22050], name: 'Sonorously Box' },   // タイトル画面（MusMus）
+    result: { url: 'assets/bgm/result.ogg', alt: 'assets/bgm/result.mp3', altLoop: [987856 + 22050, 5298676 + 22050], name: 'Stardrops' },     // リザルト画面（クリア・ゲームオーバー。MusMus）
   },
 
   // スタンプ作者ページ（導線）
