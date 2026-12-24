@@ -1,0 +1,112 @@
+# Codemagic（iOS 版の Archive → App Store Connect 提出）の設定。準備のみ（2026-12-23）
+# 対象: ガトリングにゃん（Capacitor 8。Web版 app/www を iOS の App プロジェクトへ入れて、Xcode で Archive する）
+# 現行の GitHub Actions（.github/workflows/ios-build.yml）は残す。移行が確定するまで併存。
+#
+# 実行: Codemagic の画面から手動で「Start new build」を押す時だけ動く（push では動かない）。
+# まだ実行していない。動かすのは、ETC の枠の様子を見てから（本人の指示）。
+#
+# Codemagic 側に先に登録が要るもの（一覧は app/store/ci-build-setup.md の『Codemagic』の節）:
+#   1. Team の Integration: App Store Connect API キー（名前は下の integrations.app_store_connect と同じにする）
+#   2. Code signing: bundle com.wadomedo.gatlingnyan の App Store 用の証明書とプロファイル
+#      （`app-store-connect fetch-signing-files --create` で作る。証明書の上限に当たったら、既存の p12 を import する）
+#   3. 下の vars の BUILD_NUMBER_BASE（提出済みの最大のビルド番号より大きい数）
+
+workflows:
+  gatling-nyan-ios-appstore:
+    name: ガトリングにゃん iOS（App Store Connect へ提出）
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest            # Capacitor 8 が求める版以上を Codemagic が選ぶ。古い版で失敗したら数字で固定する
+      cocoapods: default
+      vars:
+        TEAM_ID: "3Y95F95ZYQ"
+        BUNDLE_ID: "com.wadomedo.gatlingnyan"
+        PROJECT: "app/ios/App/App.xcodeproj"
+        SCHEME: "App"
+        # アップロードのビルド番号 = BUILD_NUMBER_BASE + Codemagic の BUILD_NUMBER。
+        # 提出済みの最大（現在の project は 78）より大きくなる数にする。要判断（下の注意）
+        BUILD_NUMBER_BASE: "200"
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.wadomedo.gatlingnyan
+    integrations:
+      app_store_connect: GatlingNyan-ASC   # Codemagic の Integration の名前（ETC と共有できるかは要確認）
+    triggering:
+      events: []               # 自動では動かさない（手動の Start new build だけ）
+    scripts:
+      - name: 広告のテストモードが残っていないか（提出の前の安全確認）
+        script: |
+          # js/config.js の testMode: true が1つでもあれば止める（本番の広告 ID を使うため。app/store/submission-checklist.md の E0）
+          if grep -R "testMode: true" js/ >/dev/null 2>&1; then
+            echo "testMode: true が残っています。止めます"; exit 1
+          fi
+          echo "testMode に true は無し"
+
+      - name: Web版から www/ を作り、iOS プロジェクトへ入れる
+        script: |
+          cd app
+          npm ci
+          # Capacitor の CLI は、CapApp-SPM フォルダがあると SPM 方式、無いと CocoaPods 方式にする（GitHub の手順と同じ）
+          mkdir -p ios/App/CapApp-SPM/Sources/CapApp-SPM
+          echo 'public let isCapacitorApp = true' > ios/App/CapApp-SPM/Sources/CapApp-SPM/CapApp-SPM.swift
+          npm run sync
+
+      - name: 署名の準備（証明書とプロファイルを Codemagic の鍵の束へ入れる）
+        script: |
+          keychain initialize
+          # App Store Connect の API キー（Integration の中身）を、Apple の既定の場所へ置く（終わったら消す手順は Codemagic の鍵が一時的なもの）
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          printf '%s' "$APP_STORE_CONNECT_PRIVATE_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8"
+          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create
+          keychain add-certificates
+          # プロファイルの名前を読む（Archive の CI_PROFILE_NAME に渡す）
+          PROFILE_PATH=$(ls -t "$HOME/Library/MobileDevice/Provisioning Profiles/"*.mobileprovision | head -1)
+          security cms -D -i "$PROFILE_PATH" > "$CM_BUILD_DIR/profile.plist"
+          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c "Print :Name" "$CM_BUILD_DIR/profile.plist")
+          APP_ID=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:application-identifier" "$CM_BUILD_DIR/profile.plist")
+          if [ "$APP_ID" != "$TEAM_ID.$BUNDLE_ID" ]; then
+            echo "プロファイルのアプリ番号が違います（$APP_ID）。期待: $TEAM_ID.$BUNDLE_ID"; exit 1
+          fi
+          echo "PROFILE_NAME=$PROFILE_NAME" >> "$CM_ENV"
+          echo "プロファイル名: $PROFILE_NAME"
+
+      - name: Archive（配布用の証明書で手動署名。GitHub の手順と同じ設定）
+        script: |
+          xcodebuild archive \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$CM_BUILD_DIR/App.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CI_PROFILE_NAME="$PROFILE_NAME" \
+            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGNING_REQUIRED=YES \
+            CURRENT_PROJECT_VERSION="$((BUILD_NUMBER_BASE + BUILD_NUMBER))"
+
+      - name: 書き出して IPA を作る（アップロードは publishing が行う）
+        script: |
+          EXPORT_PLIST="$CM_BUILD_DIR/ExportOptionsUpload.plist"
+          sed "s|__PROFILE_NAME__|$PROFILE_NAME|g" app/ios/ExportOptionsUpload.plist > "$EXPORT_PLIST"
+          xcodebuild -exportArchive \
+            -archivePath "$CM_BUILD_DIR/App.xcarchive" \
+            -exportPath "$CM_BUILD_DIR/build/ios/ipa" \
+            -exportOptionsPlist "$EXPORT_PLIST" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8" \
+            -authenticationKeyID "$APP_STORE_CONNECT_KEY_IDENTIFIER" \
+            -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID"
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - build/ios/ipa/*.dSYM.zip
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true     # TestFlight まで（App Store 審査への提出はしない）
+        submit_to_app_store: false
+      email:
+        recipients:
+          - "CHANGE_ME_NOTIFY_EMAIL"   # 要判断: 完了通知の宛先（個人のメールは書かない方針なら外す）
+        notify: failure
