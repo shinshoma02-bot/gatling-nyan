@@ -105,9 +105,9 @@ function check(name, ok, detail = '') {
     window.__right(false);
     return { changes, distinct: seen.size, movingState, stopped, firingWhileWalking, fChanges, fDistinct: fSeen.size, shotsWhileWalking, fOk, backToWalk };
   });
-  // 基準は walkFps（110ms/コマ＝毎秒約9コマ）。撃ちながらは移動が遅くなるので、コマ送りも少し遅くなる
+  // 基準は walkFps（50ms/コマ＝毎秒20コマ）。撃ちながらは移動が遅くなるので、コマ送りも少し遅くなる
   const fps = await page.evaluate(() => CONFIG.player.sprite.walkFps);
-  check('移動中は歩行コマが進む（毎秒約9コマ・110ms/コマ）', anim.changes >= fps * 0.8 && anim.changes <= fps * 1.2, `changes/s=${anim.changes} fps=${fps.toFixed(2)}`);
+  check('移動中は歩行コマが進む（毎秒約20コマ・50ms/コマ）', anim.changes >= fps * 0.8 && anim.changes <= fps * 1.2, `changes/s=${anim.changes} fps=${fps.toFixed(2)}`);
   check('歩行は8コマすべてを使う', anim.distinct === 8, `distinct=${anim.distinct}`);
   check('移動中の状態は walk', anim.movingState === 'walk', anim.movingState);
   check('止まると立ち絵（base）に戻る', anim.stopped === 'base', anim.stopped);
@@ -157,7 +157,19 @@ function check(name, ok, detail = '') {
   });
   check('歩行コマごとに、そのコマの絵と銃口を使う（walk-1〜8・描き起こし）', muz.walk.every((o) => o.img && o.m.x === o.want.x && o.m.y === o.want.y), JSON.stringify(muz.walk.filter((o) => !o.img || o.m.x !== o.want.x)));
   check('撃ちながらの歩行（威嚇版）は、今の絵と銃口を使う', muz.fire.every((o) => o.img && o.m.x === o.want.x && o.m.y === o.want.y));
-  check('歩行コマの銃口は8コマで同じではない（コマごとに違う）', new Set(muz.walk.map((o) => o.m.x + ',' + o.m.y)).size >= 6, `distinct=${new Set(muz.walk.map((o) => o.m.x + ',' + o.m.y)).size}`);
+  // 銃は水平のまま、体と一緒に少し上下するだけ（コマごとに銃が暴れない）
+  const steady = await page.evaluate(() => Object.entries(CONFIG.player.sprite.muzzle).filter(([, a]) => Array.isArray(a)).map(([k, a]) => {
+    const r = (n) => Math.max(...a.map((m) => m[n])) - Math.min(...a.map((m) => m[n]));
+    return { k, n: a.length, dx: r('x'), dy: r('y') };
+  }));
+  check('歩行・射撃・被弾の銃口は、8コマの間ほとんど動かない（銃が暴れない）', steady.length === 3 && steady.every((o) => o.n === 8 && o.dx <= 2 && o.dy <= 10), JSON.stringify(steady));
+  // 止まって撃つ時は、足が全部着いているコマで止まる
+  const still = await page.evaluate(() => {
+    const q = new Player(0, 0); const S = CONFIG.player.sprite; const got = new Set();
+    for (let i = 0; i < 8; i++) { q.walkT = (i + 0.5) / S.walkFps; got.add(q.frameIndex()); }
+    return { got: [...got].sort(), want: S.stillFrames };
+  });
+  check('止まって撃つ時は、4本の足が着いたコマで止まる', JSON.stringify(still.got) === JSON.stringify(still.want), JSON.stringify(still));
 
   // ---- 射撃の見た目: 撃つと銃口フラッシュか硝煙が出る。オーバーヒート中は出ない ----
   const fxTest = await page.evaluate(() => {

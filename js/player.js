@@ -2,9 +2,9 @@
 // 絵は横向き（左向きが正）。狙い（なければ移動）の左右で反転させ、回転はさせない。
 // 絵の切り替え:
 //   止まっている → base（立ち絵）
-//   移動中 → walk-1〜8 をループ（描き起こし。110ms/コマが基準。移動の速さに連動）
+//   移動中 → walk-1〜8 をループ（対角の足を交互に出す小走り。50ms/コマが基準。移動の速さに連動）
 //   撃っている間 → walkf-1〜8（口を開けて威嚇する歩行コマ。歩行と同じ番号・同じタイミング。足元・銃口は前のまま）
-//                  止まって撃っているときは、今のコマで止める
+//                  止まって撃っているときは、4本の足が着いたコマで止める
 //   被ダメ直後（hurtSec の間）→ walkh-1〜8（やられ顔）。歩行と同じ番号。オーバーヒート中は出さない
 //   オーバーヒート中・止まっている → overheat（座り絵）
 //   オーバーヒート中・移動中 → tired（walktired-1〜8。ヘトヘト歩行。通常歩行より遅めに）
@@ -98,10 +98,12 @@ class Player {
     return 'base';
   }
 
-  // 歩行サイクルの今のコマ番号（0〜walkFrames-1）。止まっている間は変わらない
+  // 歩行サイクルの今のコマ番号（0〜walkFrames-1）。止まっている間は、足が全部着いたコマのまま変わらない
   frameIndex() {
     const s = CONFIG.player.sprite;
-    return Math.floor(this.walkT * s.walkFps) % s.walkFrames;
+    const i = Math.floor(this.walkT * s.walkFps) % s.walkFrames;
+    if (this.moving) return i;
+    return s.stillFrames[i < s.walkFrames / 2 ? 0 : 1];
   }
 
   // 状態に合う絵の情報（画像・足元の位置・大きさの比・銃口の位置）
@@ -203,8 +205,9 @@ class Player {
     let sy = 1;
     // 走り: 1歩ごとに、接地でつぶれて、宙でのびる
     if (this.moving && (st === 'walk' || st === 'threat')) {
-      const b = Math.abs(Math.sin(this.walkT * CONFIG.player.sprite.walkFps * Math.PI));
-      const s2 = 2 * b - 1;                 // -1（接地）〜1（宙）
+      const S = CONFIG.player.sprite;
+      // 1周（8コマ）で2歩。絵の体の上下（1・5コマ目が低い）とそろえる
+      const s2 = -Math.cos(this.walkT * S.walkFps / S.walkFrames * Math.PI * 4);   // -1（接地）〜1（宙）
       sy *= 1 + A.bounceAmp * s2;
       sx *= 1 - A.bounceAmp * 0.6 * s2;
     }
