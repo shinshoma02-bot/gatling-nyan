@@ -50,16 +50,21 @@ workflows:
           echo 'public let isCapacitorApp = true' > ios/App/CapApp-SPM/Sources/CapApp-SPM/CapApp-SPM.swift
           npm run sync
 
-      - name: 鍵の形式の診断（一時的。値は出さず形だけ）
+      - name: 鍵の形式の診断2（一時的。値は出さず形だけ）
         script: |
           V="$APP_STORE_CONNECT_PRIVATE_KEY"
-          echo "PK_LEN=${#V}"
-          echo "KEY_ID=$APP_STORE_CONNECT_KEY_IDENTIFIER"
-          if [ -n "$APP_STORE_CONNECT_ISSUER_ID" ]; then echo 'ISSUER_PRESENT=yes'; else echo 'ISSUER_PRESENT=no'; fi
-          case "$V" in *'BEGIN PRIVATE KEY'*) echo 'HAS_BEGIN=yes';; *) echo 'HAS_BEGIN=no';; esac
-          case "$V" in *'\n'*) echo 'HAS_LITERAL_BSLASH_N=yes';; *) echo 'HAS_LITERAL_BSLASH_N=no';; esac
-          if printf '%s' "$V" | tr -d '[:space:]' | base64 -d > /dev/null 2>&1; then echo 'BASE64_DECODABLE=yes'; else echo 'BASE64_DECODABLE=no'; fi
-          if printf '%s' "$V" | tr -d '[:space:]' | base64 -d 2>/dev/null | head -c 30 | grep -q 'BEGIN'; then echo 'BASE64_OF_PEM=yes'; else echo 'BASE64_OF_PEM=no'; fi
+          if [ -f "$V" ]; then echo 'VALUE_IS_FILE=yes'; else echo 'VALUE_IS_FILE=no'; fi
+          case "$V" in /*) echo 'VALUE_STARTS_SLASH=yes';; *) echo 'VALUE_STARTS_SLASH=no';; esac
+          case "$V" in *.p8) echo 'VALUE_ENDS_P8=yes';; *) echo 'VALUE_ENDS_P8=no';; esac
+          case "$V" in */*) echo 'VALUE_HAS_SLASH=yes';; *) echo 'VALUE_HAS_SLASH=no';; esac
+          case "$V" in *' '*) echo 'VALUE_HAS_SPACE=yes';; *) echo 'VALUE_HAS_SPACE=no';; esac
+          ls -la "$HOME/.appstoreconnect/private_keys" 2>/dev/null || echo 'KEYDIR_MISSING'
+          for f in "$HOME/.appstoreconnect/private_keys"/*; do
+            [ -f "$f" ] || continue
+            echo "PREEXIST_FILE=$(basename "$f") SIZE=$(wc -c < "$f")"
+            if grep -q 'BEGIN PRIVATE KEY' "$f"; then echo 'PREEXIST_HAS_BEGIN=yes'; else echo 'PREEXIST_HAS_BEGIN=no'; fi
+          done
+          if [ -n "$APP_STORE_CONNECT_PRIVATE_KEY_PATH" ]; then echo 'PK_PATH_VAR_PRESENT=yes'; else echo 'PK_PATH_VAR_PRESENT=no'; fi
 
       - name: 署名の準備（証明書とプロファイルを Codemagic の鍵の束へ入れる）
         script: |
