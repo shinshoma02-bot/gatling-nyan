@@ -55,11 +55,13 @@ workflows:
           keychain initialize
           # API キーの実ファイルは Codemagic が $HOME/.appstoreconnect/private_keys/ へ配置済み。
           # 環境変数 APP_STORE_CONNECT_PRIVATE_KEY は鍵の中身ではなく参照文字列なので、ファイルへ書き出して上書きしないこと
-          openssl genrsa -out "$CM_BUILD_DIR/cert_key.pem" 2048 2>/dev/null
+          # 証明書の秘密鍵は Codemagic の環境変数 CERTIFICATE_PRIVATE_KEY（既存の配布用証明書 dist.key）を使う
+          printf '%s' "$CERTIFICATE_PRIVATE_KEY" > "$CM_BUILD_DIR/cert_key.pem"
+          chmod 600 "$CM_BUILD_DIR/cert_key.pem"
           app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --certificate-key="@file:$CM_BUILD_DIR/cert_key.pem" --create
           keychain add-certificates
           # プロファイルの名前を読む（Archive の CI_PROFILE_NAME に渡す）
-          PROFILE_PATH=$(ls -t "$HOME/Library/MobileDevice/Provisioning Profiles/"*.mobileprovision | head -1)
+          PROFILE_PATH=$(find "$HOME/Library" -name '*.mobileprovision' -type f -print0 2>/dev/null | xargs -0 ls -t 2>/dev/null | head -1)
           security cms -D -i "$PROFILE_PATH" > "$CM_BUILD_DIR/profile.plist"
           PROFILE_NAME=$(/usr/libexec/PlistBuddy -c "Print :Name" "$CM_BUILD_DIR/profile.plist")
           APP_ID=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:application-identifier" "$CM_BUILD_DIR/profile.plist")
