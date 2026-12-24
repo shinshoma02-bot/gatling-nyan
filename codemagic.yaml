@@ -108,5 +108,5 @@ workflows:
         submit_to_app_store: false
       email:
         recipients:
-          - "CHANGE_ME_NOTIFY_EMAIL"   # 要判断: 完了通知の宛先（個人のメールは書かない方針なら外す）
+          - "info@wadome-do.com"
         notify: failure
