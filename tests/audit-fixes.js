@@ -1,6 +1,7 @@
 // 監査（2026-12-24）で見つけた不具合の回帰テスト: node tests/audit-fixes.js
 // 1) 広告: 圏外で起動しても復帰する・読み込み失敗の後も1回目のタップで出る・出せない時は文が出る・待つ間にプレイを始めたら出さない
 // 2) roundRect が無い端末（iOS 15）でも動く  3) ボス・隊長が必ず出る・猫のすぐそばに湧かない
+// 6) 電話・広告などの後に音が戻る
 // 4) OGG を鳴らせない端末で MP3 が鳴る  5) ctx.filter が無い端末でも、敵が光る
 const path = require('path');
 const http = require('http');
@@ -165,7 +166,45 @@ server.listen(0, '127.0.0.1', async () => {
     await done(p, 'BGM');
   };
 
-  await Promise.all([ads(), draw(), spawn(), bgm()]);
+  const sound = async () => {
+    const p = await open();
+    const r = await p.evaluate(async () => {
+      const wait = (ms) => new Promise((f) => setTimeout(f, ms));
+      const o = {};
+      const real = Sound.ac; const keep = Sound.out;
+      const fake = (state) => ({ state, currentTime: 1, n: 0, s: 0, resume() { this.n++; this.state = 'running'; return Promise.resolve(); }, suspend() { this.s++; this.state = 'suspended'; return Promise.resolve(); } });
+      Sound.out = {}; Sound.enabled = false;   // 偽物の間は、タイトルの効果音を鳴らさない
+      const tick = setInterval(() => { if (Sound.ac && Sound.ac.n !== undefined && !Sound.ac.stuck) Sound.ac.currentTime += 0.1; }, 50);
+      const by = { focus: () => window.dispatchEvent(new Event('focus')), pointerup: () => window.dispatchEvent(new Event('pointerup')),
+        visible: () => document.dispatchEvent(new Event('visibilitychange')), tap: () => Sound.ensure() };
+      const upd = Bgm.update; Bgm.update = () => {};
+      for (const k in by) { const a = Sound.ac = fake('interrupted'); by[k](); o[k] = a.n; }
+      await wait(700);
+      // 普通に動いている時は、何もしない
+      let a = Sound.ac = fake('running'); Sound.wake(); await wait(700); o.normal = a.n + a.s;
+      // running なのに時計が止まっている
+      a = Sound.ac = fake('running'); a.stuck = true; Sound.wake(); await wait(700); o.frozen = [a.s, a.n];
+      // 隠れている間は起こさない
+      a = Sound.ac = fake('interrupted'); Object.defineProperty(document, 'hidden', { value: true, configurable: true }); Sound.wake(); o.hidden = a.n; delete document.hidden;
+      // 起こせなくても、エラーを散らさない
+      a = Sound.ac = fake('interrupted'); a.resume = () => Promise.reject(new Error('no')); Sound.wake(); await wait(20);
+      clearInterval(tick); Bgm.update = upd; Sound.ac = real; Sound.out = keep; Sound.enabled = true;
+      // 本物の AudioContext: 止まったら、自分で戻る
+      Sound.ensure(); await wait(200); await Sound.ac.suspend(); await wait(400); o.real = Sound.ac.state;
+      return o;
+    });
+    check('音: 割り込み（interrupted）の後、復帰・タップのどれでも起こす', r.focus > 0 && r.pointerup > 0 && r.visible > 0 && r.tap > 0, JSON.stringify(r));
+    check('音: 動いている時と隠れている時は触らない・固まった時だけ動かし直す', r.normal === 0 && r.hidden === 0 && r.frozen[0] === 1 && r.frozen[1] === 1, JSON.stringify(r));
+    check('音: 本物の音声でも、止まったら戻る', r.real === 'running', r.real);
+    await done(p, '音の復帰');
+    const q = await open(adStub({ online: true }));
+    await q.waitForFunction(() => Ads.loaded && __ad.ready, null, { timeout: 8000 });
+    const n = await q.evaluate(async () => { let c = 0; const w = Sound.wake; Sound.wake = () => { c++; }; await Ads.showReward(); Sound.wake = w; return c; });
+    check('音: 広告を見た後に起こす', n >= 1, String(n));
+    await done(q, '音（広告の後）');
+  };
+
+  await Promise.all([ads(), draw(), spawn(), bgm(), sound()]);
   await browser.close();
   server.close();
   console.log(failures ? `\n${failures} FAILED` : '\nALL PASS');

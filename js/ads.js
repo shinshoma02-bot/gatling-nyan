@@ -330,6 +330,7 @@ const Ads = {
       return false;
     } finally {
       this.busy = false;
+      Sound.wake();     // 広告の動画で止まった音を戻す
       this.diag.last = why || '-';
       this.notice = null;
       if (failed && stillOk()) this.say('広告を用意できませんでした。少し待ってから、もう一度押してください', R.noticeMs);

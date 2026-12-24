@@ -1677,15 +1677,38 @@ const Sound = {
   ensure() {
     if (!this.ac) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) this.ac = new AC();
+      if (AC) {
+        this.ac = new AC();
+        // 画面を見ている間に止まったら（割り込みが終わって suspended に変わった時など）、起こす
+        this.ac.addEventListener('statechange', () => this.wake());
+      }
     }
-    if (this.ac && this.ac.state === 'suspended') this.ac.resume();
+    this.wake();
     // 効果音の出口（音量の掛け算。BGMとは別）
     if (this.ac && !this.out) {
       this.out = this.ac.createGain();
       this.out.gain.value = this.sfxVol;
       this.out.connect(this.ac.destination);
     }
+  },
+  // 止まっている音を起こす（効果音も BGM も同じ AudioContext なので、これで両方戻る）
+  // iPhone では、電話・Siri・広告の動画などの後に 'suspended' ではなく 'interrupted' で止まる。どちらでも起こす
+  wake() {
+    const ac = this.ac;
+    if (!ac || ac.state === 'closed' || document.hidden) return;
+    if (ac.state !== 'running') { ac.resume().catch(() => {}); return; }   // まだ起こせない時は、次のきっかけでもう一度
+    this.checkFrozen(ac);
+  },
+  // 状態は 'running' なのに時計が進まず無音のままになることがある。その時は、いったん止めて動かし直す
+  checkFrozen(ac) {
+    if (this.checking) return;
+    this.checking = true;
+    const t = ac.currentTime;
+    setTimeout(() => {
+      this.checking = false;
+      if (document.hidden || ac.state !== 'running' || ac.currentTime !== t) return;
+      ac.suspend().then(() => ac.resume()).catch(() => {});
+    }, 500);
   },
   // 効果音の音量（0〜1）。設定で変える
   setSfxVolume(f) {

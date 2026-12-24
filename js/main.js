@@ -846,5 +846,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 // 画面が裏に回った（アプリを閉じた・別のタブへ行った）時は、自動でポーズに入る
-document.addEventListener('visibilitychange', () => { if (document.hidden) pauseRun(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseRun(); else Sound.wake(); });
+// 電話・通知・広告などから戻った時に、音を起こす（指を離した時にも試す。iPhone は、触った後でないと鳴らせないことがある）
+for (const ev of ['focus', 'pageshow', 'pointerup']) window.addEventListener(ev, () => Sound.wake());
 requestAnimationFrame(frame);
