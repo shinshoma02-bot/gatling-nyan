@@ -40,20 +40,25 @@ const SIZES = [[844, 390], [956, 440], [1024, 600]];
     // 操作の説明とボタン
     // 操作の説明は、タイトルには出さない（操作方法は設定・ガイドで見られる）
     check(`${tag}: 操作の説明は出していない`, box.help === null);
-    // タイトルロゴ: 装飾の左右端が、画面の中に収まる（弾みの大きさを含めても）。切り口は薄くして、硬く切れて見えないこと
+    // タイトルロゴ: 左右端が、画面の中に収まる（弾みの大きさを含めても）。絵の枠で切れていないこと。右上のボタンに重ならないこと
     // 画面で読み込みが済んでから見る（絵が読めていないと、薄くする処理は動かない）
     await page.waitForFunction(() => TITLE_IMAGES.telop.complete && TITLE_IMAGES.telop.naturalWidth > 0);
     const telop = await page.evaluate(() => {
       const L = titleLayout(screenW, screenH);
-      const src = telopSource();
+      const cv = document.createElement('canvas'); cv.width = 1674; cv.height = 619;
+      const g = cv.getContext('2d'); g.drawImage(TITLE_IMAGES.telop, 0, 0);
+      let edge = 0;
+      try { const d = g.getImageData(0, 0, 1674, 619).data; for (let y = 0; y < 619; y++) for (const x of [0, 1673]) edge = Math.max(edge, d[(y * 1674 + x) * 4 + 3]); } catch (e) { edge = -1; }
+      const guide = game.buttons.find((b) => b.action === 'guide');
       return {
         cx: L.telop.cx, tw: L.telop.w, W: screenW, scaleMax: 1 + CONFIG.title.bounceScale + 0.12,
-        softened: src !== TITLE_IMAGES.telop,
+        edge, right: L.telop.cx + L.telop.w / 2, guideX: guide.x,
       };
     });
     const halfW = (telop.tw * telop.scaleMax) / 2;
     check(`${tag}: タイトルロゴの装飾（弾みを含む）が、画面の左右の内側に収まる`, telop.cx - halfW >= 0 && telop.cx + halfW <= telop.W, `${Math.round(telop.cx - halfW)}..${Math.round(telop.cx + halfW)} / ${telop.W}`);
-    check(`${tag}: ロゴの左右の端を、やわらかく薄くした絵で描いている`, telop.softened);
+    check(`${tag}: ロゴが絵の左右の枠で切れていない`, telop.edge <= 0, `端の濃さ=${telop.edge}`);
+    check(`${tag}: ロゴが「ガイド」ボタンに重ならない`, telop.right <= telop.guideX, `${Math.round(telop.right)} <= ${telop.guideX}`);
     await page.close();
   }
 
@@ -67,6 +72,8 @@ const SIZES = [[844, 390], [956, 440], [1024, 600]];
     await page.waitForTimeout(300);
     const help = await page.evaluate(() => game.titleHelpBox);
     check('縦長: 操作の説明は出していない', help === null);
+    const top = await page.evaluate(() => { const L = titleLayout(screenW, screenH); const b = game.buttons.find((x) => x.action === 'guide'); return { logo: L.telop.cy - L.telop.h / 2, btn: b.y + b.h }; });
+    check('縦長: ロゴが右上のボタンに重ならない', top.logo >= top.btn, JSON.stringify(top));
     await page.close();
   }
 

@@ -732,45 +732,39 @@ function drawStageBubble(ctx, L, label, alpha) {
 
 // タイトル画面
 // 画像: キービジュアル（撃っている猫）・確定テロップ（飛翔中も同じ絵をぼかして使う）・アニメ用（フラッシュ・硝煙・薬莢）
-// 登場: 正面の走りで右奥から寄る → 横向きに回る → 急停止 → 銃口から打ち出し → テロップが手前へ飛んで中央に収まる
+// 登場: 右奥の遠くから駆けてくる → 滑って急停止 → 狙う → 銃口からロゴを1文字ずつ連射 → 最後に「にゃん」で完成
 const TITLE_IMAGES = {
   cat: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => loadImage(`assets/catfire-${i}.png`)),  // 960×960・左向き（猫の撃ち出し。1〜8=狙い、9〜12=撃ち出し）
-  telop: loadImage('assets/title-telop-v6.png'),  // 1674×619（v6。収まった後も、飛翔中も、この1枚）
+  telop: loadImage('assets/logo-full.png'),       // 1674×619（収まった後のロゴ全体）
+  pieces: [1, 2, 3, 4, 5, 6].map((i) => loadImage(`assets/logo-${i}.png`)),  // ロゴの部品（ガ・ト・リ・ン・グ・にゃん）
   flash: [1, 2, 3, 4, 5, 6].map((i) => loadImage(`assets/flash-${i}.png`)),  // 640×640・中心 (320,320)
   smoke: [1, 2, 3, 4].map((i) => loadImage(`assets/smoke-${i}.png`)),        // 480×480・中心 (240,240)
   shell: loadImage('assets/shell-1.png'),         // 160×160・薬莢
-  runfront: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => loadImage(`assets/runfront-${i}.png`)),  // 960×960・3/4正面の走り（1→8 の順に、少しずつ大きくなる）
+  runfront: CONFIG.title.runCycle.map((c) => loadImage(`assets/runfront-${c.n}.png`)),  // 960×960・3/4正面の走り（駆け足の5コマ）
   stop: loadImage('assets/runfront-stop.png'),    // 960×960・急停止のブレーキポーズ（横向き）
 };
-const TITLE_TELOP_RATIO = 619 / 1674;   // v6 の絵の高さ÷幅（キャンバスの比。絵の見えている部分はこの箱にほぼ収まる）
+const TITLE_TELOP_RATIO = 619 / 1674;   // ロゴの絵の高さ÷幅
 
-// テロップの絵の左右の端を、やわらかく薄くする（絵そのものは変えない）。
-// 絵の左端の爆発と右端のヒゲは、もとの画像の枠で切れている。その切り口を、端へ向けて消すことで目立たなくする。
-// 読み込めたら一度だけ作る（読めない間は、もとの絵をそのまま使う）
-const TELOP_EDGE_FADE = 0.08;   // 左右それぞれ、絵の幅の何割を薄くするか
-let TELOP_SOFT = null;
-function telopSource() {
-  if (TELOP_SOFT) return TELOP_SOFT;
+// ロゴに流れる光。ロゴの形の中だけを光らせる（小さな作業用キャンバスに、ロゴで型抜きした光を描く）
+let LOGO_SHINE = null;
+function logoShine(p) {
   const img = TITLE_IMAGES.telop;
-  if (!img || !img.complete || !img.naturalWidth) return img;
-  const cv = document.createElement('canvas');
-  cv.width = img.naturalWidth;
-  cv.height = img.naturalHeight;
+  if (!img.complete || !img.naturalWidth) return null;
+  if (!LOGO_SHINE) { LOGO_SHINE = document.createElement('canvas'); LOGO_SHINE.width = 837; LOGO_SHINE.height = 310; }
+  const cv = LOGO_SHINE;
   const g = cv.getContext('2d');
-  g.drawImage(img, 0, 0);
-  // 絵の全体を覆う一枚のグラデーションで、端だけ消す（中央は残す）。
-  // 「destination-in」は塗った外側を透明にするので、端だけを塗るとロゴ全体が消えてしまう
-  const f = TELOP_EDGE_FADE;
-  const mask = g.createLinearGradient(0, 0, cv.width, 0);
-  mask.addColorStop(0, 'rgba(0,0,0,0)');
-  mask.addColorStop(f, 'rgba(0,0,0,1)');
-  mask.addColorStop(1 - f, 'rgba(0,0,0,1)');
-  mask.addColorStop(1, 'rgba(0,0,0,0)');
-  g.globalCompositeOperation = 'destination-in';
-  g.fillStyle = mask;
-  g.fillRect(0, 0, cv.width, cv.height);
   g.globalCompositeOperation = 'source-over';
-  TELOP_SOFT = cv;
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.drawImage(img, 0, 0, cv.width, cv.height);
+  g.globalCompositeOperation = 'source-in';
+  const xc = cv.width * (-0.2 + 1.4 * p);
+  const bw = cv.width * 0.1;
+  const gr = g.createLinearGradient(xc - bw, 0, xc + bw, bw * 0.7);   // 少し斜め
+  gr.addColorStop(0, 'rgba(255,255,255,0)');
+  gr.addColorStop(0.5, 'rgba(255,255,255,1)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, cv.width, cv.height);
   return cv;
 }
 
@@ -781,8 +775,10 @@ function titleLayout(w, h) {
   const land = w > h;
   const tw = land ? Math.min(w * 0.7, h * 1.05, 600) : Math.min(w * 0.9, 560, h * 0.5);
   const th = tw * TITLE_TELOP_RATIO;
-  const telopTop = h * 0.04;
+  const telopTop = land ? h * 0.04 : Math.max(h * 0.04, 54);   // 縦長は、右上のボタン（下端 48）の下から
   const telopBottom = telopTop + th;
+  // 横長: 右上の「ガイド」ボタン（左端 w-244）にロゴが重なる時は、その分だけ左へ寄せる
+  const telopCx = land ? Math.min(w / 2, w - 244 - 10 - tw * 0.5) : w / 2;
   let K;
   let ks;
   let kvX;
@@ -793,7 +789,7 @@ function titleLayout(w, h) {
     kvX = w * 0.62 - K / 2;
     kvY = h * 0.86 - 726 * ks;                 // 絵の中の 726 が猫の足元
   } else {
-    K = Math.min(w * 0.92, h * 0.44);
+    K = Math.min(w * 0.92, h * 0.44 - (telopTop - h * 0.04) * 2);   // ロゴを下げた分は、猫を少し小さくして収める
     ks = K / 960;
     const contentTop = telopBottom + 52;       // 猫の頭が、テロップと文字の下からこれだけ空く
     kvY = contentTop - 233 * ks;               // 絵の中の 233 が猫の頭の上端
@@ -818,7 +814,7 @@ function titleLayout(w, h) {
   const dailyW = 190;
   let daily;
   if (land) {
-    const telopRight = w / 2 + tw / 2;
+    const telopRight = telopCx + tw / 2;
     const dw = 236;   // 「広告を見ておやつ +30pt」が枠に収まる幅
     daily = w - 12 - dw >= telopRight + 8
       ? { x: w - 12 - dw, y: 56, w: dw, h: 34 }
@@ -845,7 +841,8 @@ function titleLayout(w, h) {
   const chipsBottom = Math.max(...chips.map((c) => c.y + c.h));
   return {
     land,
-    telop: { cx: w / 2, cy: telopTop + th / 2, w: tw, h: th },
+    w,
+    telop: { cx: telopCx, cy: telopTop + th / 2, w: tw, h: th },
     chips,
     kv: { x: kvX, y: kvY, size: K, k: ks },
     catY,                                        // 撃ち出しの絵の上端（画面の y）
@@ -884,10 +881,20 @@ function catPose(t) {
     // 狙い: 1〜8 を順に（打ち出しの直前のコマまで）
     return { idx: Math.min(shot - 1, Math.floor((t - aimStart) / T.catFrameSec)), flashIdx: -1 };
   }
+  // 連射: 撃つたびに 9→10 と反動。最後の「にゃん」は 9→10→11→12 と大きく吠える
   const lt = t - launch;
   const shotFrames = TITLE_IMAGES.cat.length - shot;   // 打ち出し〜収まりかけ（9〜12 の4コマ）
-  if (lt < shotFrames * T.catFrameSec) {
-    return { idx: shot + Math.floor(lt / T.catFrameSec), flashIdx: flashAt(lt) };
+  const n = T.shotAt.length;
+  let k = 0;
+  while (k + 1 < n && lt >= T.shotAt[k + 1]) k++;
+  const since = lt - T.shotAt[k];
+  const flashIdx = since < 6 * 0.022 ? Math.floor(since / 0.022) : -1;
+  if (k < n - 1) {
+    const ready = lt >= T.shotAt[n - 1] - 0.14;        // 「にゃん」の前に、ひと呼吸ためる
+    return { idx: ready ? shot - 1 : shot + (since < T.catFrameSec ? 0 : 1), flashIdx };
+  }
+  if (since < shotFrames * T.catFrameSec * 1.4) {
+    return { idx: shot + Math.floor(since / (T.catFrameSec * 1.4)), flashIdx: flashAt(since) };
   }
   const st = t - land - 0.6;                           // 収まってから少し間をあける
   if (st >= 0) {
@@ -899,32 +906,37 @@ function catPose(t) {
   return { idx: 0, flashIdx: -1 };
 }
 
-// 登場の前半: 右奥から正面の走りで寄って来て（4コマをループ）、横向きに回り（つなぎ1コマ）、急停止する。
-// 打ち出し前（launchSec より前）だけ使う。戻り値: 描く絵・中心の位置・大きさ・ずらし量（dy）
-// 絵の接地線（足元）を、猫の定位置の接地線（絵の y=catFeetY）に合わせる。絵ごとに足元の位置が違うので、コマごとに計算する
+// 登場の前半: 右奥の遠くから駆けてきて、滑りながら急停止する。打ち出し前（launchSec より前）だけ使う
+// 戻り値: 絵・足元の位置（画面）・絵の一辺の大きさ・絵の中の支点（頭の中心 x・足元 y）・浮く高さ・反り・縦の伸び
 function runPose(t, L) {
   const T = CONFIG.title;
-  const C = { x: L.kv.x + L.kv.size / 2, y: L.kv.y + L.kv.size / 2 };
   const K = L.kv.size;
-  // 絵の中の足元 feetY を、猫の接地線（catFeetY）に合わせるための、中心からのずらし量（大きさに比例）
-  const dyFor = (feetY, scale) => (T.catFeetY - feetY) * L.kv.k * scale;
-  const n = T.runFrontFeetY.length;                      // 正面の走りのコマ数（8）
+  const home = { x: L.kv.x + T.runHeadX * L.kv.k, y: L.kv.y + T.catFeetY * L.kv.k };   // 定位置（頭の真下の地面）
   if (t < T.runSec) {
-    const p = Math.min(1, t / T.runSec);
-    const S = { x: C.x + K * T.runFromX, y: C.y + K * T.runFromY };
-    const i = Math.min(n - 1, Math.floor(t * T.runFps));  // 今のコマ（0〜7）。1コマずつ進む（ループしない）
-    // 大きさはコマが進むごとに、少しずつ大きく（最初 0.78 → 最後 1.02）
-    const scale = T.runFrontStartScale + (T.runFrontEndScale - T.runFrontStartScale) * (i / (n - 1));
+    // 遠近: 一定の速さで近づくと、大きさは距離に反比例する（近くなるほど、ぐっと大きくなる）
+    const p = Math.max(0, t / T.runSec);
+    const scale = 1 / (1 / T.runStartScale + (1 - 1 / T.runStartScale) * p);
+    const e = (scale - T.runStartScale) / (1 - T.runStartScale);
+    const i = Math.floor(t * T.runFps) % T.runCycle.length;
+    const c = T.runCycle[i];
     return {
       img: TITLE_IMAGES.runfront[i],
-      x: S.x + (C.x - S.x) * p,
-      y: S.y + (C.y - S.y) * p,
+      x: (home.x + K * T.stopSlide) * e + L.w * T.runFromX * (1 - e),
+      y: home.y + K * T.runFromY * (1 - e),
       scale,
-      dy: dyFor(T.runFrontFeetY[i], scale),
+      size: K * scale * (T.runHeadW / c.head),
+      ax: c.x, ay: c.feet, hop: c.hop * L.kv.k * scale, lean: 0, sy: 1,
     };
   }
   if (t < T.runSec + T.stopSec) {
-    return { img: TITLE_IMAGES.stop, x: C.x, y: C.y, scale: 1, dy: dyFor(T.runFeetY, 1) };
+    const q = (t - T.runSec) / T.stopSec;
+    const e = easeOut(q);
+    return {
+      img: TITLE_IMAGES.stop,
+      x: home.x + K * T.stopSlide * (1 - e), y: home.y, scale: 1, size: K * T.stopScale,
+      ax: 205, ay: T.runFeetY, hop: 0,
+      lean: T.stopLean * Math.cos(q * Math.PI * 1.5) * (1 - q), sy: 1 - 0.07 * Math.sin(Math.PI * Math.min(1, q * 1.6)),
+    };
   }
   return null;
 }
@@ -936,10 +948,10 @@ function titleSoundsBetween(prev, cur) {
   const land = launch + T.flySec;
   const between = (e) => prev < e && e <= cur;
   if (between(0.02)) Sound.play('titleWind');
-  const stepRate = T.runFps / 2;
+  const stepRate = T.runFps / 2.5;
   for (let n = 0; n / stepRate < T.runSec; n++) if (between(n / stepRate)) Sound.play('titleStep');
-  if (between(launch)) Sound.play('titleShot');
-  if (between(launch + 0.02)) Sound.play('titleWhoosh');
+  T.shotAt.forEach((s) => { if (between(launch + s)) Sound.play('titleShot'); });
+  if (between(launch + T.shotAt[T.shotAt.length - 1] + 0.02)) Sound.play('titleWhoosh');
   // 狙いのコマ（2〜8）ごとに、銃のラチェットの音（打ち出しの前）
   const aimStart = T.runSec + T.stopSec;
   for (let k = 1; k <= T.catShotFrame - 2; k++) {
@@ -973,21 +985,26 @@ function easeOutBack(p) {
   return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2);
 }
 
-// 飛翔中のテロップの姿（lt: 打ち出してからの秒数）。奥の小さい状態から最終サイズへ
-// 戻り値: 位置・大きさ・ぼかし（px。奥ほど速く流れて見えるので強い）・'fly'（飛翔中）／'final'（収まった後）
-// 飛翔中も収まった後も、同じテロップの絵を使う（旧テロップの飛翔コマは使わない）
-function telopPose(lt, L, muzzle) {
+// 部品 i の姿（lt: 最初の1発からの秒数）。銃口から飛び出し、行き過ぎるくらい大きくなって、定位置にドンとはまる
+// 戻り値: 中心の位置・大きさ・回転・進み具合 p（まだ撃っていなければ null）
+function logoPiecePose(i, lt, L) {
   const T = CONFIG.title;
-  const p = Math.min(1, Math.max(0, lt / T.flySec));
-  const e = Math.pow(p, 1.4);                       // 位置: 奥ではゆっくり、手前へ迫るほど速く中央へ
-  const scale = 0.12 + 0.88 * easeOutBack(p);       // 大きさ: 奥の小さい状態から、行き過ぎて戻る
+  const s = lt - T.shotAt[i];
+  if (s < 0) return null;
+  const last = i === T.shotAt.length - 1;
+  const p = Math.min(1, s / (last ? T.flySec - T.shotAt[i] : T.pieceFlySec));
+  const b = T.logoPieces[i];
+  const k = L.telop.w / 1674;
+  const to = { x: L.telop.cx - L.telop.w / 2 + (b.x + b.w / 2) * k, y: L.telop.cy - L.telop.h / 2 + (b.y + b.h / 2) * k };
+  const from = L.muzzles[CONFIG.title.catShotFrame - 1];
+  const e = 1 - Math.pow(1 - p, 2.2);
+  let scale = 0.05 + 0.95 * easeOutBack(p);
+  if (!last && p >= 1) { const u = s - T.pieceFlySec; scale = 1 + 0.1 * Math.exp(-u * 13) * Math.sin(u * 34); }   // はまった後の、ぷるっとした揺れ
   return {
-    p,
-    scale,
-    which: p < 1 ? 'fly' : 'final',
-    blur: T.flyBlurPx * (1 - p),                    // ぼかし: 飛んでいる間だけ。収まる頃に消える
-    x: muzzle.x + (L.telop.cx - muzzle.x) * e,
-    y: muzzle.y + (L.telop.cy - muzzle.y) * e,
+    p, scale,
+    x: from.x + (to.x - from.x) * e,
+    y: from.y + (to.y - from.y) * e - Math.sin(Math.PI * p) * L.telop.h * 0.22,   // 少し山なり
+    rot: (last ? -0.35 : (i % 2 ? 1 : -1) * 1.1) * Math.pow(1 - p, 1.5),
   };
 }
 
@@ -1076,11 +1093,29 @@ function drawCentered(ctx, img, cx, cy, w, h, alpha = 1, rot = 0) {
   ctx.restore();
 }
 
+// 猫の足元の影（つぶれた丸）
+function drawCatShadow(ctx, x, y, r, a) {
+  if (r <= 0) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1, 0.13);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+  g.addColorStop(0, `rgba(4,5,16,${0.55 * a})`);
+  g.addColorStop(0.7, `rgba(4,5,16,${0.35 * a})`);
+  g.addColorStop(1, 'rgba(4,5,16,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(-r, -r, r * 2, r * 2);
+  ctx.restore();
+}
+
+function drawImageSafe(ctx, img, x, y, w, h) {   // 読み込めていない絵は描かない
+  if (img && img.complete && img.naturalWidth) ctx.drawImage(img, x, y, w, h);
+}
+
 function drawTitle(ctx, game, w, h) {
   const T = CONFIG.title;
   const t = game.titleT || 0;
   const L = titleLayout(w, h);
-  const M = L.muzzle;
   const launch = T.launchSec;
   const land = launch + T.flySec;
   const lt = t - launch;
@@ -1095,12 +1130,19 @@ function drawTitle(ctx, game, w, h) {
   let kx = 0;
   let ky = 0;
   if (t < T.runSec) {
-    const stepRate = T.runFps / 2;
+    const stepRate = T.runFps / 2.5;
     const n = Math.floor(t * stepRate);
     const since = t - n / stepRate;
     const amp = T.stepKick * Math.exp(-since * 35);
     kx = amp * 0.3 * (n % 2 ? -1 : 1);
     ky = amp * (n % 2 ? 1 : -0.6);
+  }
+  // 1発ごとの揺れ
+  let kick = 0;                                  // 撃った反動（1 → 0）
+  if (lt >= 0 && t < land) {
+    for (const s of T.shotAt) if (lt >= s) kick = Math.exp(-(lt - s) * 22);
+    kx += T.shotShake * kick * Math.sin(lt * 190);
+    ky += T.shotShake * kick * Math.cos(lt * 150);
   }
   // 猫が近づくと画面がわずかに寄る（猫の位置を中心に。打ち出しの後に元へ戻る）
   // 寄った後は、打ち出しまでその大きさを保つ（回る・止まる間に戻らないように）
@@ -1139,22 +1181,33 @@ function drawTitle(ctx, game, w, h) {
   const run = t < launch ? runPose(t, L) : null;
   const pose = catPose(t);
   if (run) {
-    // 土煙: 足元の後ろから、小さな煙を流す（煙の絵を小さく使う）
-    for (let k = 0; k * T.dustEverySec < Math.min(t, T.runSec); k++) {
+    // 土煙: 走った跡に残る。急停止では多めに、進む先（左）へ巻き上がる
+    for (let k = 0; k * T.dustEverySec < Math.min(t, T.runSec + T.stopSec * 0.6); k++) {
       const born = k * T.dustEverySec;
       const age = t - born;
       if (age < 0 || age > T.dustLifeSec) continue;
       const rp = runPose(born, L);
-      const sz = L.kv.size * rp.scale;
-      const fx = rp.x + sz * 0.16;                             // 足元（体の後ろ＝右側）
-      const fy = rp.y - sz / 2 + T.catFeetY * (sz / 960);
-      const size = L.kv.size * (0.12 + 0.05 * ((k * 0.7) % 1)) * (0.6 + age * 1.2);
-      const a = Math.min(1, age * 8) * (1 - age / T.dustLifeSec) * 0.45;
-      drawCentered(ctx, TITLE_IMAGES.smoke[Math.min(3, Math.floor(age / 0.12))], fx + age * 40 * L.kv.k, fy - age * 14 * L.kv.k, size, size, a);
+      const skid = born >= T.runSec;
+      const u = L.kv.size * rp.scale;
+      const size = u * (skid ? 0.26 : 0.15 + 0.06 * ((k * 0.7) % 1)) * (0.6 + age * 1.6);
+      const a = Math.min(1, age * 10) * (1 - age / T.dustLifeSec) * (skid ? 0.6 : 0.45);
+      drawCentered(ctx, TITLE_IMAGES.smoke[Math.min(3, Math.floor(age / 0.12))],
+        rp.x + u * (skid ? -0.05 - age * 0.5 : 0.28 + age * 0.15), rp.y - size * 0.3 - age * 0.12 * u, size, size, a);
     }
-    const sz = L.kv.size * run.scale;
-    ctx.globalAlpha = Math.min(1, t / 0.15);
-    drawCentered(ctx, run.img, run.x, run.y + run.dy, sz, sz);
+    const shW = L.kv.size * run.scale * 0.36 * (1 - Math.min(0.3, run.hop / (L.kv.size * run.scale) * 4));
+    drawCatShadow(ctx, run.x + L.kv.size * run.scale * 0.24, run.y, shW, Math.min(1, t / 0.15));
+    // 近くまで来たら、薄い残像を後ろに引く（速さの表現）
+    const ghosts = t < T.runSec ? [2, 1, 0] : [0];
+    for (const g of ghosts) {
+      const rp = g ? runPose(Math.max(0, t - g * 0.03), L) : run;
+      const q = rp.size / 960;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, t / 0.15) * (g ? 0.16 / g * Math.min(1, run.scale * 1.5) : 1);
+      ctx.translate(rp.x, rp.y - rp.hop);
+      ctx.transform(1, 0, -rp.lean, rp.sy, 0, 0);
+      drawImageSafe(ctx, rp.img, -rp.ax * q, -rp.ay * q, rp.size, rp.size);
+      ctx.restore();
+    }
     ctx.globalAlpha = 1;
   } else if (t >= land + T.idleSec && pose.idx === 0 && pose.burst === undefined) {
     // 待機中の猫: 呼吸（ごく小さく縮んで膨らむ）と、足元を支点にした小さな揺れ。絵の変形だけ
@@ -1164,6 +1217,7 @@ function drawTitle(ctx, game, w, h) {
     const br = Math.sin(((t - land) * Math.PI * 2) / T.idleBreathSec);
     const sway = T.idleSwayRad * Math.sin(((t - land) * Math.PI * 2) / T.idleSwaySec);
     ctx.globalAlpha = 1;
+    drawCatShadow(ctx, L.kv.x + size * 0.48, fy, size * 0.36, 1);
     ctx.save();
     ctx.translate(fx, fy);
     ctx.rotate(sway);
@@ -1172,7 +1226,35 @@ function drawTitle(ctx, game, w, h) {
     ctx.restore();
   } else {
     ctx.globalAlpha = 1;
-    ctx.drawImage(TITLE_IMAGES.cat[pose.idx], L.kv.x, L.catY, L.kv.size, L.kv.size);
+    const back = kick * T.shotKick * L.kv.size;
+    // 狙いの間は、撃つ直前ほど細かくふるえる
+    const aim = t < launch ? Math.pow(Math.max(0, (t - T.runSec - T.stopSec) / (launch - T.runSec - T.stopSec)), 2) : 0;
+    const tremble = aim * L.kv.size * 0.006 * Math.sin(t * 160);
+    drawCatShadow(ctx, L.kv.x + L.kv.size * 0.48, L.kv.y + T.catFeetY * L.kv.k, L.kv.size * 0.36, 1);
+    ctx.drawImage(TITLE_IMAGES.cat[pose.idx], L.kv.x + back + tremble, L.catY, L.kv.size, L.kv.size);
+    // ため: 銃口に光が集まる
+    if (aim > 0) {
+      const m = L.muzzles[pose.idx];
+      const r = L.kv.size * (0.05 + 0.16 * aim);
+      const g = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, r);
+      g.addColorStop(0, `rgba(255,250,215,${0.95 * aim})`);
+      g.addColorStop(0.35, `rgba(255,190,70,${0.55 * aim})`);
+      g.addColorStop(1, 'rgba(255,140,30,0)');
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = g;
+      ctx.fillRect(m.x - r, m.y - r, r * 2, r * 2);
+      ctx.fillStyle = 'rgba(255,225,140,0.9)';
+      for (let i = 0; i < 8; i++) {                       // まわりから吸い寄せられる火の粉
+        const q = 1 - (((t - T.runSec) * 3.2 + i * 0.381) % 1);
+        const an = i * 2.4;
+        const d = r * 0.4 + q * L.kv.size * 0.24;
+        ctx.beginPath();
+        ctx.arc(m.x + Math.cos(an) * d, m.y + Math.sin(an) * d, L.kv.size * 0.006 * (1.4 - q), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   // 硝煙: 飛んでいる間、銃口から出て後ろに残る（テロップより先に描く）。出た時のコマの銃口から
@@ -1191,14 +1273,15 @@ function drawTitle(ctx, game, w, h) {
   // フラッシュ（flash-1〜6 のコマ再生）: 打ち出しの瞬間と、待機中の連射の時。表示中のコマの銃口に重ねる
   if (pose.flashIdx >= 0) {
     const fm = L.muzzles[pose.idx];
-    const size = L.kv.size * (pose.burst !== undefined || t < land ? 0.6 : 0.35);
+    const big = lt >= T.shotAt[T.shotAt.length - 1];
+    const size = L.kv.size * (pose.burst !== undefined ? 0.6 : big ? 0.95 : 0.55);
     drawCentered(ctx, TITLE_IMAGES.flash[pose.flashIdx], fm.x, fm.y, size, size);
   }
 
-  // テロップ: 奥の小さい状態で打ち出し → 手前へ迫って上へ → 行き過ぎて戻り、中央に収まる
+  // ロゴ: 1文字ずつ銃口から飛び出して定位置にはまり、最後の「にゃん」で完成する
   if (lt >= 0) {
-    const tp = telopPose(lt, L, M);
-    if (tp.which === 'final') {
+    const tp = { x: L.telop.cx, y: L.telop.cy };
+    if (t >= land) {
       // 収まった後、小さく1回弾んで落ち着く（上へはねて、少し大きくなり、戻る）
       let scale = 1;
       let by = 0;
@@ -1216,35 +1299,46 @@ function drawTitle(ctx, game, w, h) {
       }
       const tw = L.telop.w * scale;
       const th = L.telop.h * scale;
-      drawCentered(ctx, telopSource(), tp.x, tp.y + by, tw, th, 1);
+      drawCentered(ctx, TITLE_IMAGES.telop, tp.x, tp.y + by, tw, th, 1);
       // たまに、光がスッと左から右へ流れる（テロップの中だけ）
       if (ls >= T.bounceSec) {
         const cyc = (ls - T.bounceSec) % T.sweepEverySec;
         if (cyc < T.sweepSec) {
-          const p = cyc / T.sweepSec;
-          const x0 = tp.x - tw / 2;
-          const y0 = tp.y + by - th / 2;
-          const bw = tw * 0.12;
-          const xc = x0 - tw * 0.2 + p * tw * 1.4;
-          const g = ctx.createLinearGradient(xc - bw, 0, xc + bw, 0);
-          g.addColorStop(0, 'rgba(255,255,255,0)');
-          g.addColorStop(0.5, `rgba(255,255,255,${T.sweepAlpha})`);
-          g.addColorStop(1, 'rgba(255,255,255,0)');
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(x0, y0, tw, th);
-          ctx.clip();
-          ctx.fillStyle = g;
-          ctx.fillRect(xc - bw, y0, bw * 2, th);
-          ctx.restore();
+          const shine = logoShine(cyc / T.sweepSec);
+          if (shine) {
+            ctx.save();
+            ctx.globalAlpha = T.sweepAlpha;
+            ctx.drawImage(shine, tp.x - tw / 2, tp.y + by - th / 2, tw, th);
+            ctx.restore();
+          }
         }
       }
     } else {
-      // 飛翔中: 同じテロップを、ぼかしながら奥→手前へ（ぼかすと、速く飛んでいるように見える）
-      ctx.save();
-      ctx.filter = `blur(${tp.blur.toFixed(2)}px)`;
-      drawCentered(ctx, telopSource(), tp.x, tp.y, L.telop.w * tp.scale, L.telop.h * tp.scale, Math.min(1, tp.p * 6));
-      ctx.restore();
+      T.logoPieces.forEach((b, i) => {
+        const k = L.telop.w / 1674;
+        for (const g of [2, 1, 0]) {                       // 飛んでいる間は、後ろに残像を引く
+          const pp = logoPiecePose(i, lt - g * 0.022, L);
+          if (!pp || (g && pp.p >= 1)) continue;
+          drawCentered(ctx, TITLE_IMAGES.pieces[i], pp.x, pp.y, b.w * k * pp.scale, b.h * k * pp.scale, g ? 0.28 / g : 1, pp.rot);
+        }
+        // はまった瞬間の火花
+        const pp = logoPiecePose(i, lt, L);
+        const u = lt - T.shotAt[i] - T.pieceFlySec;
+        if (pp && i < T.logoPieces.length - 1 && u >= 0 && u < 0.2) {
+          const r = b.w * k * (0.55 + u * 2.2);
+          ctx.save();
+          ctx.strokeStyle = `rgba(255,226,140,${1 - u / 0.2})`;
+          ctx.lineWidth = Math.max(1.5, b.w * k * 0.03);
+          ctx.beginPath();
+          for (let j = 0; j < 8; j++) {
+            const an = j * Math.PI / 4 + 0.3;
+            ctx.moveTo(pp.x + Math.cos(an) * r, pp.y + Math.sin(an) * r);
+            ctx.lineTo(pp.x + Math.cos(an) * r * 1.25, pp.y + Math.sin(an) * r * 1.25);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+      });
     }
   }
 
@@ -1274,10 +1368,12 @@ function drawTitle(ctx, game, w, h) {
   ctx.restore();   // 揺れ・寄りここまで
 
   // 撃ち出しの瞬間: 画面全体が一瞬明るくなる（フラッシュの明かり）
-  if (lt >= 0 && lt < T.flashLightSec) {
-    ctx.fillStyle = `rgba(255,236,190,${(0.5 * (1 - lt / T.flashLightSec)).toFixed(3)})`;
+  [0, T.shotAt[T.shotAt.length - 1]].forEach((s, i) => {
+    const u = (lt - s) / T.flashLightSec;
+    if (u < 0 || u >= 1) return;
+    ctx.fillStyle = `rgba(255,236,190,${(T.flashLight[i] * (1 - u)).toFixed(3)})`;
     ctx.fillRect(0, 0, w, h);
-  }
+  });
 
   // 文字（テロップの下）。登場が収まってから、ふわっと出す（走る猫・飛ぶテロップと重ならないように）
   const textA = easeOut((t - land) / T.textFadeSec);
