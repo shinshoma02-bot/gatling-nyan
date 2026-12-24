@@ -55,8 +55,17 @@ workflows:
           keychain initialize
           # App Store Connect の API キー（Integration の中身）を、Apple の既定の場所へ置く（終わったら消す手順は Codemagic の鍵が一時的なもの）
           mkdir -p "$HOME/.appstoreconnect/private_keys"
-          printf '%s' "$APP_STORE_CONNECT_PRIVATE_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8"
-          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create
+          KEY_FILE="$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8"
+          printf '%b' "$APP_STORE_CONNECT_PRIVATE_KEY" > "$KEY_FILE.raw"
+          if grep -q 'BEGIN PRIVATE KEY' "$KEY_FILE.raw"; then
+            mv "$KEY_FILE.raw" "$KEY_FILE"
+          else
+            { echo '-----BEGIN PRIVATE KEY-----'; tr -d '[:space:]' < "$KEY_FILE.raw" | fold -w 64; echo '-----END PRIVATE KEY-----'; } > "$KEY_FILE"
+            rm -f "$KEY_FILE.raw"
+          fi
+          export APP_STORE_CONNECT_PRIVATE_KEY="@file:$KEY_FILE"
+          openssl genrsa -out "$CM_BUILD_DIR/cert_key.pem" 2048 2>/dev/null
+          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --certificate-key="@file:$CM_BUILD_DIR/cert_key.pem" --create
           keychain add-certificates
           # プロファイルの名前を読む（Archive の CI_PROFILE_NAME に渡す）
           PROFILE_PATH=$(ls -t "$HOME/Library/MobileDevice/Provisioning Profiles/"*.mobileprovision | head -1)
